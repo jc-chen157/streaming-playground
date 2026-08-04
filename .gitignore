@@ -1,0 +1,10 @@
+.env
+.idea/
+.vscode/
+.DS_Store
+target/
+bin/
+coverage.out
+*.log
+
+/.agent/

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "eventId": "018f44d8-a2d3-7d91-8a77-a16c8f35c340",
+  "orderId": "018f44d8-a2d3-7d91-8a77-a16c8f35c341",
+  "customerId": "018f44d8-a2d3-7d91-8a77-a16c8f35c342",
+  "occurredAt": 1785693600000,
+  "currency": "CAD",
+  "items": [
+    {
+      "productId": "coffee-001",
+      "category": "beverages",
+      "quantity": 0,
+      "unitPriceMinor": 1299
+    }
+  ]
+}
+

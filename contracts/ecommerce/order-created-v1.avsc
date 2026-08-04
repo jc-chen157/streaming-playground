@@ -1,0 +1,31 @@
+{
+  "type": "record",
+  "name": "OrderCreatedV1",
+  "namespace": "dev.streamingplayground.ecommerce.avro",
+  "doc": "An accepted e-commerce order before streaming validation and aggregation.",
+  "fields": [
+    {"name": "schemaVersion", "type": "int", "default": 1},
+    {"name": "eventId", "type": {"type": "string", "avro.java.string": "String"}},
+    {"name": "orderId", "type": {"type": "string", "avro.java.string": "String"}},
+    {"name": "customerId", "type": {"type": "string", "avro.java.string": "String"}},
+    {"name": "occurredAt", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "currency", "type": {"type": "string", "avro.java.string": "String"}},
+    {
+      "name": "items",
+      "type": {
+        "type": "array",
+        "items": {
+          "type": "record",
+          "name": "OrderItemV1",
+          "fields": [
+            {"name": "productId", "type": {"type": "string", "avro.java.string": "String"}},
+            {"name": "category", "type": {"type": "string", "avro.java.string": "String"}},
+            {"name": "quantity", "type": "int"},
+            {"name": "unitPriceMinor", "type": "long"}
+          ]
+        }
+      }
+    }
+  ]
+}
+
