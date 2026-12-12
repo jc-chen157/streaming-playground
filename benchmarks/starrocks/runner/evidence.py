@@ -68,7 +68,8 @@ def source(snapshot=None):
     paths = [
         "benchmarks/starrocks", "contracts/usage", "producers/usage-generator-java",
         "jobs/flink/usage-aggregation-java", "scripts/usage", "infra/usage", "infra/starrocks",
-        "compose.usage.yaml", "MODULE.bazel", "MODULE.bazel.lock", "requirements.lock",
+        "compose.usage.yaml", "compose.telemetry.yaml", "infra/grafana/provisioning.yaml",
+        "infra/grafana/dashboards/usage.json", "MODULE.bazel", "MODULE.bazel.lock", "requirements.lock",
         ".bazelversion", ".bazelrc", "BUILD.bazel", "maven_install.json",
         *sorted(Path(".").glob("*.bzl")),
     ]

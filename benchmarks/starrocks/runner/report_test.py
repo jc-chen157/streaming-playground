@@ -35,6 +35,11 @@ class ReportTest(unittest.TestCase):
         self.workspaces.append(config["workspace"])
         if len(self.workspaces) == self.fail_on:
             raise TimeoutError("injected timeout")
+        if config["input"]["mode"] == "frozen":
+            capture = Path(config["inputs_dir"]) / "trace.bin"
+            if len(self.workspaces) == 1:
+                capture.write_bytes(b"original")
+            self.assertEqual(capture.read_bytes(), b"original")
         latency = 9000000 if config["layout"] == "raw" else 1000000
         samples = [{"phase": "warmup", "elapsed_ns": 500000000},
                    {"phase": "measure", "elapsed_ns": latency}]
@@ -99,6 +104,23 @@ class ReportTest(unittest.TestCase):
             self.command("resume", "first", "--failed-only", expected=1)
         (self.study / "inputs/changed").write_text("changed")
         self.command("verify", "first", expected=1)
+
+    def test_frozen_repeat_and_seal(self):
+        frozen = self.study.parent / "frozen.yaml"
+        frozen.write_text(Path(self.spec).read_text().replace("mode: live", "mode: frozen"))
+        self.command("run", str(frozen), "--study", "first", "--blocks", "1")
+        self.command("repeat", "first", "--study", "copy")
+        self.command("compare", "first", "copy")
+        (self.study / "inputs/trace.bin").write_bytes(b"changed")
+        self.command("verify", "copy")
+        self.command("repeat", "first", "--study", "invalid", expected=1)
+
+    def test_resume_interrupted_before_workspace_allocation(self):
+        self.command("run", self.spec, "--study", "first", "--blocks", "1")
+        # A partially created attempt cannot be used to infer a project to delete.
+        (self.study / "attempts/1/raw/2").mkdir()
+        self.command("resume", "first", "--failed-only")
+        self.assertEqual(len(self.workspaces), 2)
 
 
 if __name__ == "__main__":

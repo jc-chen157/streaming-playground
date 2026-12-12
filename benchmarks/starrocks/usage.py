@@ -16,7 +16,7 @@ def main(argv):
     cli.add_argument("command", choices=["up", "down", "check"])
     cli.add_argument("--workspace")
     cli.add_argument("--profile", choices=["kafka", "local", "local-flink", "nvme", "hybrid"], default="local")
-    cli.add_argument("--case", choices=["replay", "direct", "query", "layouts", "flink-recovery", "storage", "end-to-end"])
+    cli.add_argument("--case", choices=["replay", "runner", "direct", "query", "layouts", "flink-recovery", "storage", "end-to-end"])
     args = cli.parse_args(argv)
     if args.command == "check":
         if not args.case:

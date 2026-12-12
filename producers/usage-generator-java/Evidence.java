@@ -25,7 +25,9 @@ final class Evidence implements AutoCloseable {
     private final ObjectMapper json = new ObjectMapper();
     private final Path dir;
     private final BufferedWriter events;
+    private boolean first = true;
     private final BufferedWriter records;
+    private final BufferedWriter probes;
     private final Map<Integer, Range> ranges = new LinkedHashMap<>();
     private final MessageDigest business = sha256();
     private final MessageDigest wire = sha256();
@@ -34,6 +36,7 @@ final class Evidence implements AutoCloseable {
         this.dir = Files.createDirectories(dir);
         this.events = Files.newBufferedWriter(dir.resolve("events.jsonl"), StandardOpenOption.CREATE_NEW);
         this.records = Files.newBufferedWriter(dir.resolve("records.jsonl"), StandardOpenOption.CREATE_NEW);
+        probes = Files.newBufferedWriter(dir.resolve("probes.jsonl"), StandardOpenOption.CREATE_NEW);
         for (int p = 0; p < partitions; p++) {
             ranges.put(p, new Range());
         }
@@ -47,8 +50,15 @@ final class Evidence implements AutoCloseable {
         }
         events.write(json.writeValueAsString(row));
         events.newLine();
-        if (probe) {
+        if (first) {
             events.flush();
+            first = false;
+        }
+        if (probe) {
+            probes.write(json.writeValueAsString(Map.of("meter", event.getMeterId(),
+                    "sent_ms", event.getPublishedAt().toEpochMilli())));
+            probes.newLine();
+            probes.flush();
         }
         row.remove("publishedAt");
         byte[] data = json.writeValueAsBytes(row);
@@ -120,7 +130,7 @@ final class Evidence implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        try (events; records) {
+        try (events; records; probes) {
             // Close both writers even if one fails.
         }
     }
