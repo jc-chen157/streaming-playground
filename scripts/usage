@@ -4,4 +4,17 @@ cd "$(dirname "$0")/.."
 if [ -n "${USAGE_PYTHON:-}" ]; then
     exec "$USAGE_PYTHON" -m benchmarks.starrocks.usage "$@"
 fi
-exec "${BAZEL:-bazel}" run //benchmarks/starrocks:usage -- "$@"
+if [ -z "${BAZEL:-}" ]; then
+    if command -v bazel >/dev/null; then
+        BAZEL=bazel
+    elif command -v bazelisk >/dev/null; then
+        BAZEL=bazelisk
+    elif [ -x ./bin/bazel ]; then
+        BAZEL="$PWD/bin/bazel"
+    else
+        echo "Install Bazelisk or set BAZEL to its absolute path." >&2
+        exit 1
+    fi
+    export BAZEL
+fi
+exec "$BAZEL" run //benchmarks/starrocks:usage -- "$@"
