@@ -6,9 +6,9 @@ from benchmarks.starrocks import producer, stack
 
 def check(args):
     if args.case == "runner":
-        if args.workspace or args.profile != "local":
+        if args.workspace or args.profile not in ("local", "local-flink"):
             raise ValueError("runner check needs its own fresh local workspace")
-        return runner_fixture()
+        return runner_fixture(args.profile)
     name = args.workspace or ("check" + secrets.token_hex(6))
     state = stack.read(name) if args.workspace else stack.up(name, args.profile)
     directory = stack.workspace(name) / secrets.token_hex(8)
@@ -22,7 +22,7 @@ def check(args):
             stack.cleanup(name)
 
 
-def runner_fixture():
+def runner_fixture(profile):
     """One short correctness fixture through the real runner, never a ranked comparison."""
     from pathlib import Path
     from benchmarks.starrocks import runtime
@@ -33,6 +33,8 @@ def runner_fixture():
     config = definition["configs"]["hourly"]
     config["timing"].update(warmup_s=2, measure_s=4, sample_s=1)
     config.update(events=60)
+    if profile == "local-flink":
+        config.update(path="flink", flush_s=1, checkpoint_s=3)
     config["input"].update(rate_eps=10, probe_every=10)
     # Keep fixtures out of the named studies index.
     folder = stack.ROOT / ".fixtures" / secrets.token_hex(8)

@@ -97,8 +97,19 @@ def _drain(state, conn, name, config, manifest, job, result):
         result["checkpoint"] = flink.drain(state, job, timeout)
         last = None  # Kafka control records create holes on the delta topic.
     remaining = timeout - (time.monotonic() - start)
-    result["load"] = loader.wait(conn, name, config["layout"], manifest["count"], remaining,
-                                 last_offsets=last)
+    if config["workload"]["cache"] == "warm":
+        result["load"] = loader.wait(conn, name, config["layout"], manifest["count"], remaining,
+                                     last_offsets=last)
+    else:
+        # Reading SUM(event_count) would warm the first measured range.
+        def arrived():
+            status = loader.status(conn, name, config["layout"])
+            loader.check(status)
+            if status["loaded_rows"] == manifest["count"] and all(
+                status["progress"].get(p, -1) >= v for p, v in last.items()
+            ):
+                return status
+        result["load"] = stack.eventually(arrived, remaining)
     result["drain_s"] = time.monotonic() - start
     if result["drain_s"] > timeout:
         raise TimeoutError("visibility deadline exceeded")
@@ -143,13 +154,16 @@ def run_trial(config, directory):
     profile = "local-flink" if delta else config["environment"]
     if delta and config["environment"] != "local":
         raise ValueError("Flink comparison requires isolated local Kafka")
-    if config["workload"]["cache"] != "warm":
-        raise ValueError("unverified cache policy: automated trials currently require warm reads")
     binary = producer.generator()
     state = stack.up(config["workspace"], profile, config["input"]["partitions"])
     result = {"profile": profile, "project": state["project"], "telemetry": state.get("telemetry")}
     if "hardware" in state:
-        result["hardware"] = state["hardware"]
+        proof = read(stack.ROOT / ".qualifications" / (profile + ".json"))["evidence"]
+        current = state["hardware"]
+        for field in ("role", "workers", "volume", "cache_bytes", "version", "replicas"):
+            if current[field] != proof[field]:
+                raise ValueError(f"storage drift ({field}), requalify {profile}")
+        result["hardware"] = current
     else:
         result["images"] = stack.compose(state, "images", "--format", "json", capture=True)
     with ExitStack() as resources:
@@ -160,7 +174,7 @@ def run_trial(config, directory):
             from benchmarks.starrocks import flink
             job = flink.submit(state, config["flush_s"], config["checkpoint_s"])
             resources.callback(flink.cancel, state, job)
-            result["job_id"] = job
+            result["job_id"] = state["job_id"] = job
         starts = {p: 0 for p in range(state["partitions"])}
         sql = resources.enter_context(loading(state, conn, name, config["layout"], starts,
                                                delta=delta, batch_s=config["batch_s"]))

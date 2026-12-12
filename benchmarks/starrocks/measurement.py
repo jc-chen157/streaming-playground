@@ -39,34 +39,79 @@ def parameters(config, rng=None):
                 start_ms=start, end_ms=start + hours * 3600000)
 
 
+def server_time(profile):
+    """Parse the summary total only. Unknown formats remain missing in reports."""
+    match = re.search(r"(?m)^ +- Total: (.+)$", profile)
+    if not match or not re.fullmatch(r"(?:[0-9]+(?:[.][0-9]+)?(?:ns|us|ms|s))+", match[1]):
+        return None
+    scale = {"ns": 1, "us": 1000, "ms": 1000000, "s": 1000000000}
+    return round(sum(float(n) * scale[unit] for n, unit in
+                     re.findall(r"([0-9.]+)(ns|us|ms|s)", match[1])))
+
+
+def remote_read(profile):
+    """Require measured remote bytes, even for a fresh table on a new cluster."""
+    return any(float(n) > 0 for n in re.findall(
+        r"CompressedBytesReadRemote:\s+([0-9.]+)", profile or ""))
+
+
 def read_clients(state, config, name, directory, start):
     timing, workload = config["timing"], config["workload"]
     measure = start + timing["warmup_s"]
     end = measure + timing["measure_s"]
     lock = threading.Lock()
+    remote_seen = threading.Event()
+    policy = workload["cache"]
 
     def client(index):
         rng = random.Random(config["input"]["seed"] + index)
         i = 0
+        previous_phase = None
         with connect(state) as conn:
             while (now := time.monotonic()) < end:
                 phase = "warmup" if now < measure else "measure"
                 # Repeat a known populated key alongside the seeded population.
                 params = parameters(config, rng if i % 4 else None)
+                access = "warm"
+                if policy == "mixed":
+                    access = "recent" if i % 2 == 0 else "history"
+                    params = parameters(config)
+                    width = params["end_ms"] - params["start_ms"]
+                    ranges = config["input"]["history_days"] * 86400000 // width
+                    offset = ranges - 1 if access == "recent" else rng.randrange(ranges - 1)
+                    params["start_ms"] += width * offset
+                    params["end_ms"] += width * offset
+                elif policy == "cold":
+                    access = "first"
+                capture = index == 0 and (i % 100 == 0 or phase != previous_phase
+                                           or policy == "mixed" and i % 100 == 1)
+                previous_phase = phase
                 sample, _ = runner.run(conn, name, config["layout"], workload["id"],
-                                       workload["projection"], params)
-                sample.update(client=index, phase=phase, sequence=i)
+                                       workload["projection"], params, profile=capture)
+                profile = sample.pop("profile", None)
+                if profile:
+                    sample["profile_file"] = f"profiles/query-{index}-{i}.txt"
+                    (directory / sample["profile_file"]).write_text(profile)
+                    sample["server_ns"] = server_time(profile)
+                    sample["read_remote"] = remote_read(profile)
+                    if sample["read_remote"] and phase == "measure" and access in ("first", "history"):
+                        remote_seen.set()
+                sample.update(client=index, phase=phase, sequence=i, access=access)
                 with lock:
                     output.write(json.dumps(sample) + "\n")
                 if sample["error"]:
                     raise RuntimeError(sample["error"])
                 if index == 0 and i % 100 == 0:
                     emit(state, {"query_ms": sample["elapsed_ns"] / 1e6})
+                if policy == "cold":
+                    return
                 i += 1
 
     with (directory / "queries.jsonl").open("x") as output:
         with ThreadPoolExecutor(max_workers=workload["clients"]) as pool:
             list(pool.map(client, range(workload["clients"])))
+    if policy != "warm" and not remote_seen.is_set():
+        raise RuntimeError("no measured remote bytes on the historical read, cannot label cache condition")
 
 
 def scrape(state, directory, now):
@@ -98,8 +143,13 @@ def observe(state, name, config, directory, stop, clock):
     from kafka import KafkaConsumer, TopicPartition
     topic = stack.DELTA if config["path"] == "flink" else state.get("topic", stack.RAW)
     parts = [TopicPartition(topic, p) for p in range(state["partitions"])]
+    group = None
+    if config["path"] == "flink":
+        from benchmarks.starrocks.flink import _rest
+        group = _rest(state, "/jobs/" + state["job_id"])["name"]
+        raw = [TopicPartition(stack.RAW, p.partition) for p in parts]
     with connect(state) as conn, (directory / "samples.jsonl").open("x", buffering=1) as log:
-        consumer = KafkaConsumer(bootstrap_servers=stack.broker(state), enable_auto_commit=False,
+        consumer = KafkaConsumer(bootstrap_servers=stack.broker(state), group_id=group, enable_auto_commit=False,
                                  api_version_auto_timeout_ms=10000)
         try:
             while True:
@@ -108,6 +158,15 @@ def observe(state, name, config, directory, stop, clock):
                 ends = {p.partition: v for p, v in consumer.end_offsets(parts).items()}
                 row = dict(snap, time_ns=now, phase=clock(now), ends=ends,
                            lag_offsets=lag(ends, snap["progress"]), topic=topic)
+                if group:
+                    high = consumer.end_offsets(raw)
+                    committed = {p.partition: consumer.committed(p) or 0 for p in raw}
+                    row["flink_input"] = {
+                        "ends": {p.partition: high[p] for p in raw}, "committed": committed,
+                        "lag_offsets": sum(high[p] - committed[p.partition] for p in raw),
+                    }
+                    row["completed_checkpoints"] = _rest(
+                        state, "/jobs/" + state["job_id"] + "/checkpoints")["counts"]["completed"]
                 row.update(scrape(state, directory, now))
                 log.write(json.dumps(row) + "\n")
                 loader.check(snap)

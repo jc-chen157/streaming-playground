@@ -27,6 +27,17 @@ class ResolveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             resolve(SPEC + "blocks: 1\n")
 
+    def test_cache_modes_require_qualified_history(self):
+        cold = SPEC.replace("cache: warm", "cache: cold")
+        with self.assertRaisesRegex(ValueError, "hybrid"):
+            resolve(cold)
+        cold = cold.replace("mode: live", "mode: history").replace("environment: local", "environment: hybrid")
+        with self.assertRaisesRegex(ValueError, "warm-up"):
+            resolve(cold)
+        self.assertEqual(resolve(cold.replace("warmup_s: 30", "warmup_s: 0"))["trial_count"], 4)
+        with self.assertRaisesRegex(ValueError, "disjoint"):
+            resolve(cold.replace("cache: cold", "cache: mixed"))
+
     def test_reject_unsupported_queries(self):
         for name in ("organization_daily_30d", "user_10m_1h"):
             with self.subTest(name=name), self.assertRaises(ValueError):

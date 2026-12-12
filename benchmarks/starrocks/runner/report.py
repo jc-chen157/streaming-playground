@@ -49,7 +49,7 @@ def _ingestion(folder, config, runtime):
 def _measure(folder, config, runtime):
     durations = []
     server = []
-    errors = timeouts = requests = 0
+    errors = timeouts = requests = empty = 0
     for q in trial.records(folder / "queries.jsonl"):
         if q.get("phase") != "measure":
             continue
@@ -57,15 +57,16 @@ def _measure(folder, config, runtime):
         errors += int(bool(q.get("error")))
         timeouts += int(bool(q.get("timeout")))
         if not q.get("error") and not q.get("timeout"):
+            empty += int(q.get("rows") == 0)
             durations.append(q["elapsed_ns"] / 1e6)
             if q.get("server_ns") is not None:
                 server.append(q["server_ns"] / 1e6)
     loader, probes = _ingestion(folder, config, runtime)
     return {
-        "requests": requests, "successes": len(durations), "errors": errors, "timeouts": timeouts,
+        "requests": requests, "empty_results": empty, "successes": len(durations), "errors": errors, "timeouts": timeouts,
         "error_rate": errors / requests if requests else None,
         "timeout_rate": timeouts / requests if requests else None,
-        "qps": len(durations) / config["timing"]["measure_s"],
+        "qps": None if config["workload"]["cache"] == "cold" else len(durations) / config["timing"]["measure_s"],
         "sparse_p99": len(durations) < 100,
         "server_samples": len(server), "probes": len(probes),
         **{f"{label}_p{rank}_ms": _p(values, rank) for label, values in (
@@ -122,6 +123,8 @@ def pairs(definition, entries):
             yield cell | {"reason": "missing eligible baseline or variant"}
         elif left["business_digest"] != right["business_digest"]:
             yield cell | {"reason": "business digest mismatch"}
+        elif metric != "probe_p95_ms" and any(r["successes"] == r["empty_results"] for r in (left, right)):
+            yield cell | {"reason": "only empty reads during measurement"}
         elif left.get(metric) is None or right.get(metric) is None:
             yield cell | {"reason": f"missing {metric}"}
         else:

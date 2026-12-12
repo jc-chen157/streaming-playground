@@ -1,10 +1,19 @@
 import random
 import unittest
-from benchmarks.starrocks.measurement import lag, parameters
+from benchmarks.starrocks.measurement import lag, parameters, remote_read, server_time
 from benchmarks.starrocks.runtime import Clock
 
 
 class MeasurementTest(unittest.TestCase):
+    def test_cache_evidence(self):
+        self.assertFalse(remote_read(None))
+        self.assertFalse(remote_read(" - CompressedBytesReadRemote: 0 B"))
+        self.assertTrue(remote_read(" - CompressedBytesReadRemote: 1.25 MB"))
+
+    def test_server_total(self):
+        self.assertEqual(server_time("  - Total: 1s25.5ms\n  - QueryCpuTime: 4s"), 1025500000)
+        self.assertIsNone(server_time("  - QueryCpuTime: 4s"))
+
     def test_boundaries(self):
         clock = Clock({"warmup_s": 2, "measure_s": 1})
         clock.start(10**9)

@@ -27,7 +27,7 @@ class _StrictLoader(yaml.SafeLoader):
 
 
 def resolve(text, blocks=None):
-    from benchmarks.starrocks.workloads.resolve import resolve as query_sql
+    from benchmarks.starrocks.workloads.resolve import QUERIES, resolve as query_sql
 
     spec = yaml.load(text, Loader=_StrictLoader)
     schema = json.loads((ROOT / "experiments/schema.json").read_text())
@@ -69,6 +69,10 @@ def resolve(text, blocks=None):
         config = DEFAULTS | shared | changes | {"events": count}
         if "layout" not in config:
             raise ValueError("missing layout")
+        if config["path"] == "flink" and config["environment"] != "local":
+            raise ValueError("Flink requires an isolated local-flink workspace")
+        if config["path"] == "flink" and config["checkpoint_s"] > 300:
+            raise ValueError("checkpoint interval exceeds the job limit")
         if config["path"] == "flink" and config["layout"] != "usage_user_hourly":
             raise ValueError("Flink supports usage_user_hourly only")
         if config["path"] != "flink" and factor in ("flush_s", "checkpoint_s"):
@@ -76,6 +80,16 @@ def resolve(text, blocks=None):
         templates[name] = query_sql(config["layout"], query["id"], query["projection"])
         configs[name] = config
 
+    if query["cache"] != "warm":
+        if source["mode"] != "history" or any(c["environment"] != "hybrid" for c in configs.values()):
+            raise ValueError("cache probes require preloaded hybrid history")
+        if query["cache"] == "cold":
+            if timing["warmup_s"] or query["clients"] != 1 or spec.get("metric") == "qps":
+                raise ValueError("cold is one profiled first read per block, with no warm-up or QPS")
+        else:
+            hours = QUERIES[query["id"]].get("hours")
+            if not hours or shared["input"]["history_days"] * 24 < 2 * hours:
+                raise ValueError("mixed reads need two disjoint historical ranges")
     trials = list(schedule(configs, baseline, blocks or spec["blocks"]))
     return {
         "version": 1, "id": spec["id"], "question": spec["question"], "factor": factor,
