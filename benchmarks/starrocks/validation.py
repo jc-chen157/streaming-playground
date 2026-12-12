@@ -1,5 +1,6 @@
 """Checks for a bounded stream, including deliberately rejected data."""
 import json
+import time
 from benchmarks.starrocks.workloads.resolve import QUERIES
 
 from benchmarks.starrocks import producer
@@ -48,14 +49,19 @@ def negative(state, root):
     manifest = producer.publish(state, root, {"count": 1, "fixture": "invalid"})
     with database(state) as (conn, name):
         with loading(state, conn, name, "raw", producer.partitions(manifest, "start")):
-            try:
-                loader.wait(conn, name, "raw", 1, timeout_s=45)
-            except loader.LoadError:
-                snapshot = loader.status(conn, name, "raw")
-                if snapshot["error_rows"] or snapshot["state"] == "PAUSED":
-                    return snapshot["state"]
-                raise
-            raise AssertionError("malformed fixture was accepted")
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                status = loader.status(conn, name, "raw")
+                if status["loaded_rows"] or query(conn, f"SELECT COUNT(*) FROM {name}.raw")[0][0]:
+                    raise AssertionError("malformed fixture was accepted")
+                # A deserializer failure can abort the whole task before row accounting.
+                reason = status["reason"].lower()
+                if status["error_rows"] or ("deserializ" in reason and "avro" in reason
+                        and int(status["statistic"].get("abortedTaskNum", 0)) > 0):
+                    return {"state": status["state"], "reason": status["reason"],
+                            "rejected": status["error_rows"], "loaded": 0}
+                time.sleep(1)
+            raise TimeoutError(f"no explicit Avro rejection: {status}")
 
 
 def check_database(state, root, case):
