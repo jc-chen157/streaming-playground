@@ -102,7 +102,8 @@ record Scenario(long seed, Instant epoch, int companies, int organizations, int 
         event.setUserId(i == 8 ? 2 : 1);
         event.setMeterId(i == 5 ? "compute_ms" : "api_requests");
         int[] minutes = {543, 548, 600, 1440, 550, 600, 600, 600, 600, 540, 549};
-        event.setOccurredAt(epoch.plusSeconds(60L * minutes[(int) (i % minutes.length)]));
+        int minute = fixture.equals("flink") && i == 1 ? 541 : minutes[(int) (i % minutes.length)];
+        event.setOccurredAt(epoch.plusSeconds(60L * minute));
         event.setUsageUnits(fixture.equals("flink") ? (i == 0 ? 10 : 2) : (i == 0 ? 3 : 5));
         event.setUsedGpu(i == 0);
         event.setRecordsReceived(i == 0 ? 2 : 4);

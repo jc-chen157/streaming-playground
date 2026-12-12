@@ -54,6 +54,20 @@ class GeneratorTest {
     }
 
     @Test
+    void lateIncrementKeepsItsOriginalUserHour() throws Exception {
+        var scenario = Scenario.read(json.readTree("""
+                {"count":2,"fixture":"flink"}
+                """));
+        var first = scenario.eventAt(0);
+        var late = scenario.eventAt(1);
+        assertEquals(10, first.getUsageUnits());
+        assertEquals(2, late.getUsageUnits());
+        assertEquals(scenario.key(first), scenario.key(late));
+        assertTrue(late.getOccurredAt().isBefore(first.getOccurredAt()));
+        assertEquals(Instant.parse("2026-01-01T09:01:00Z"), late.getOccurredAt());
+    }
+
+    @Test
     void businessDigestExcludesOnlyPublicationTime(@TempDir Path dir) throws Exception {
         var scenario = Scenario.read(json.readTree("{\"count\":1}"));
         var event = scenario.eventAt(0);
