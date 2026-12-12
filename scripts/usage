@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ -n "${USAGE_PYTHON:-}" ]; then
+    exec "$USAGE_PYTHON" -m benchmarks.starrocks.usage "$@"
+fi
+exec "${BAZEL:-bazel}" run //benchmarks/starrocks:usage -- "$@"

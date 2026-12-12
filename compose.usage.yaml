@@ -1,0 +1,56 @@
+# Started only by scripts/usage. Ports are allocated per local workspace.
+services:
+  kafka:
+    image: apache/kafka:4.3.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: CONTROLLER://:29093,INTERNAL://:29092,HOST://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,HOST://127.0.0.1:${USAGE_KAFKA_PORT:-19092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_MAX_TIMEOUT_MS: 3600000
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports: ["127.0.0.1:${USAGE_KAFKA_PORT:-19092}:9092"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list >/dev/null"]
+      interval: 5s
+      timeout: 8s
+      retries: 24
+  kafka-init:
+    image: apache/kafka:4.3.1
+    depends_on:
+      kafka: {condition: service_healthy}
+    volumes: ["./infra/usage/create-topics.sh:/create-topics.sh:ro"]
+    entrypoint: ["/bin/sh", "/create-topics.sh"]
+    environment:
+      PARTITIONS: ${USAGE_PARTITIONS:-3}
+  registry:
+    image: quay.io/apicurio/apicurio-registry:3.3.0
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+    environment:
+      APICURIO_STORAGE_KIND: kafkasql
+      APICURIO_KAFKASQL_BOOTSTRAP_SERVERS: kafka:29092
+    ports: ["127.0.0.1:${USAGE_REGISTRY_PORT:-18085}:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 3s
+      retries: 40
+  starrocks:
+    profiles: [local]
+    image: starrocks/allin1-ubuntu:4.1.4
+    ports:
+      - "127.0.0.1:${USAGE_SQL_PORT:-19030}:9030"
+      - "127.0.0.1:${USAGE_FE_PORT:-18030}:8030"
+      - "127.0.0.1:${USAGE_BE_PORT:-18040}:8040"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
