@@ -1,0 +1,16 @@
+{
+  "sql_host": "fe-hybrid.example.test",
+  "sql_port": 9030,
+  "user": "usage_benchmark",
+  "password_env": "USAGE_HYBRID_PASSWORD",
+  "brokers": "kafka.example.test:9092",
+  "registry": "http://registry.example.test:8080/apis/ccompat/v7",
+  "kafka_replicas": 1,
+  "replicas": 1,
+  "metric_urls": {
+    "fe": "http://fe-hybrid.example.test:8030/metrics",
+    "be": "http://cn.example.test:8040/metrics"
+  },
+  "inventory": "/absolute/path/to/hybrid-workers.json",
+  "volume": "usage_s3"
+}

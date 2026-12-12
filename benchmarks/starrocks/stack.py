@@ -45,8 +45,11 @@ def compose(state, *args, capture=False, timeout=300):
     env = os.environ.copy()
     env.update({f"USAGE_{k.upper()}_PORT": str(v) for k, v in state["ports"].items()})
     env["USAGE_PARTITIONS"] = str(state["partitions"])
+    files = ["-f", "compose.usage.yaml"]
+    if state.get("telemetry"):
+        files += ["-f", "compose.telemetry.yaml"]
     return subprocess.run(
-        ["docker", "compose", "-f", "compose.usage.yaml", "-p", state["project"], *args],
+        ["docker", "compose", *files, "-p", state["project"], *args],
         env=env, timeout=timeout, check=True, capture_output=capture, text=True,
     ).stdout
 
@@ -55,7 +58,12 @@ def cleanup(name):
     owner = workspace(name) / "owner.json"
     if owner.exists():
         state = read(name)
-        compose(state, "--profile", "*", "down", "--volumes", "--timeout", "10")
+        if state["profile"] in ("hybrid", "nvme"):
+            from benchmarks.starrocks.environments import preflight
+            if "owned_topic" in state:
+                preflight.cleanup(state)
+        else:
+            compose(state, "--profile", "*", "down", "--volumes", "--timeout", "10")
         owner.rename(owner.with_name(state["project"] + ".closed.json"))
 
 
@@ -83,10 +91,19 @@ def up(name, profile, partitions=3):
     directory.mkdir(parents=True, exist_ok=True)
     state = dict(workspace=name, project="usage-" + secrets.token_hex(8),
                  profile=profile, partitions=partitions,
-                 ports=ports(["kafka", "registry", "sql", "fe", "be", "flink", "grafana"]))
+                 telemetry=os.environ.get("USAGE_GRAFANA") == "1" and profile.startswith("local"),
+                 ports=ports(["kafka", "registry", "sql", "fe", "be", "flink", "grafana", "otlp"]))
     with (directory / "owner.json").open("x") as stream:
         json.dump(state, stream)
     try:
+        if profile in ("hybrid", "nvme"):
+            from benchmarks.starrocks.environments import preflight
+            prepared = preflight.prepare(profile, state["project"], partitions)
+            state.update(prepared)
+            temp = directory / "prepared.json"
+            temp.write_text(json.dumps(state))
+            temp.replace(directory / "owner.json")
+            return state
         profiles = []
         if profile in ("local", "local-flink"):
             profiles += ["--profile", "local"]
@@ -96,14 +113,21 @@ def up(name, profile, partitions=3):
         eventually(lambda: isinstance(http(registry(state) + "/subjects"), list))
         return state
     except BaseException:
-        compose(state, "logs", "--tail", "30")
-        cleanup(name)
+        try:
+            if profile not in ("hybrid", "nvme"):
+                compose(state, "logs", "--tail", "30")
+        finally:
+            cleanup(name)
         raise
 
 
 def registry(state):
+    if "registry" in state:
+        return state.get("producer_registry", state["registry"])
     return f"http://127.0.0.1:{state['ports']['registry']}{REGISTRY}"
 
 
 def broker(state):
+    if "brokers" in state:
+        return state.get("producer_brokers", state["brokers"])
     return f"127.0.0.1:{state['ports']['kafka']}"

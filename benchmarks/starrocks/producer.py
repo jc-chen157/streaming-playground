@@ -20,7 +20,7 @@ def publish(state, root, spec, *, restore=None, binary=None):
     source.write_text(json.dumps({"partitions": state["partitions"], **spec}))
     output = root / "producer"
     args = [binary, "--bootstrap", stack.broker(state), "--registry", stack.registry(state),
-            "--topic", stack.RAW, "--input", source.absolute(), "--output", output.absolute()]
+            "--topic", state.get("topic", stack.RAW), "--input", source.absolute(), "--output", output.absolute()]
     if restore:
         args.extend(["--restore", restore.absolute()])
     seconds = spec["count"] / max(1, spec.get("rate_eps", 0))
