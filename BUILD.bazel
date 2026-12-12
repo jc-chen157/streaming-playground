@@ -1,0 +1,9 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+exports_files(["requirements.lock", "maven_install.json"])
+
+py_test(
+    name = "python_deps_test",
+    srcs = ["python_deps_test.py"],
+    deps = ["@pip//jsonschema", "@pip//kafka_python", "@pip//pymysql", "@pip//pyyaml"],
+)

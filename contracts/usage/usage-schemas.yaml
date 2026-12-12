@@ -1,0 +1,239 @@
+# Step 1 · Proposed logical schemas for review. No executable SQL.
+# One event reports one meter increment and its accompanying activity.
+# Feature groups below are for readability. Every field is flat on the wire.
+raw_event:
+  schema: usage-event-v1.avsc
+  record: dev.streamingplayground.usage.avro.UsageEventV1
+  core:
+    schemaVersion: int                  # default 1
+    eventId: string                     # immutable UUID
+    occurredAt: timestamp-millis        # event time
+    publishedAt: timestamp-millis       # visibility probe start
+    companyId: long
+    organizationId: long
+    userId: long
+    meterId: string                     # e.g. api_requests, compute_ms, egress_bytes
+    usageUnits: long                    # increment, never a cumulative reading
+  features:
+    retained:
+      ingestion:
+        boolean: [usedBatchIngest, usedStreamingIngest, usedBulkUpload, usedSchemaValidation, usedDeduplication, usedCompression, usedAutoSchema, usedBackfill, hadRejectedRows, hadLateRows]
+        long: [batchesReceived, filesUploaded, recordsReceived, recordsAccepted, recordsRejected, duplicateRecords, lateRecords, schemasValidated, ingestBytes, decompressedBytes]
+      processing:
+        boolean: [usedStreamingJob, usedBatchJob, usedWindowing, usedJoin, usedEnrichment, usedUdf, usedCheckpoint, usedGpu, usedAutoscaling, usedReplay]
+        long: [jobsStarted, jobsCompleted, tasksExecuted, recordsProcessed, recordsEmitted, windowsClosed, joinsExecuted, udfCalls, checkpointsWritten, computeMillis]
+      storage:
+        boolean: [usedHotStorage, usedArchiveStorage, usedObjectStore, usedReplication, usedEncryption, usedSnapshots, usedVersioning, usedCompaction, usedTiering, usedRestore]
+        long: [objectsCreated, objectsRead, objectsDeleted, bytesWritten, bytesRead, bytesArchived, bytesRestored, bytesReplicated, snapshotsCreated, compactionsCompleted]
+      queries:
+        boolean: [usedSql, usedDashboard, usedPreparedStatement, usedResultCache, usedDataCache, usedIndex, usedMaterializedView, usedSpill, usedFederation, hadQueryTimeout]
+        long: [queriesStarted, queriesCompleted, queriesFailed, queriesTimedOut, cacheHits, cacheMisses, rowsScanned, rowsReturned, bytesScanned, spillBytes]
+      delivery:
+        boolean: [usedExport, usedWebhook, usedScheduledDelivery, usedCrossRegion, usedPublicNetwork, usedPrivateLink, usedPremiumDelivery, usedRetry, hadDeliveryFailure, hadThrottling]
+        long: [exportsCompleted, filesDelivered, webhookCalls, deliveryAttempts, deliveryFailures, deliveryRetries, recordsDelivered, egressBytes, crossRegionBytes, throttledRequests]
+    raw_only:
+      host:
+        boolean: [isCanary, isDraining, isWarmingUp, isCpuLimited, isMemoryLimited]
+        int: [cpuPercent, memoryPercent, diskPercent, openFiles, activeThreads]
+      worker:
+        boolean: [isLeader, isStandby, isRecovering, isRebalancing, isPaused]
+        int: [workerIndex, workerPoolSize, activeTasks, pendingTasks, taskSlots]
+      queue:
+        boolean: [isQueueFull, isBackpressured, isConsumerIdle, isProducerIdle, isLagging]
+        int: [queueDepth, queueCapacity, oldestItemAgeMs, pendingBatches, consumerLag]
+      network:
+        boolean: [isIpv6, isTls, isKeepAlive, isProxied, isConnectionReused]
+        int: [openConnections, connectionPoolSize, roundTripMs, socketTimeoutMs, httpStatus]
+      cache:
+        boolean: [isCacheWarm, isCacheFull, isPrefetchEnabled, isEvictionRunning, isCacheReadOnly]
+        int: [cacheFillPercent, cachedObjects, cachedPages, cacheLimitMiB, cacheTtlSeconds]
+      storage:
+        boolean: [isDiskBusy, isReplicaBehind, isReadOnly, isFlushing, isRebuilding]
+        int: [diskQueueDepth, replicaCount, replicaLagMs, openSegments, pendingFlushes]
+      runtime:
+        boolean: [isDebugEnabled, isTraceSampled, isProfiling, isGcRunning, isJitEnabled]
+        int: [heapUsedMiB, heapLimitMiB, threadPoolSize, runtimeMajorVersion, uptimeSeconds]
+      routing:
+        boolean: [isLocalRoute, isFallbackRoute, isTestRoute, isStickyRoute, isDefaultRoute]
+        int: [regionIndex, zoneIndex, shardIndex, routeVersion, partitionIndex]
+      scheduler:
+        boolean: [isSchedulerBusy, isPreemptible, isSpeculative, isRescheduled, isWaitingForSlot]
+        int: [priorityLevel, concurrencyLimit, runningJobs, queuedJobs, schedulerDelayMs]
+      configuration:
+        boolean: [isBetaEnabled, isDryRunEnabled, isSandbox, isMaintenanceMode, isLegacyClient]
+        int: [configVersion, clientMajorVersion, protocolVersion, retryLimit, batchSizeLimit]
+
+# All tables below use the same 102 non-null BIGINT measures.
+# Each list gives the complete ordered key. Each table is a candidate
+# to benchmark independently or in a selected combination.
+pre_aggregates:
+  model: AGGREGATE_KEY
+  timezone: UTC
+  key_columns:
+    company_id:      {type: BIGINT, source: companyId}
+    organization_id: {type: BIGINT, source: organizationId}
+    user_id:         {type: BIGINT, source: userId}
+    meter_id:        {type: VARCHAR(64), source: meterId}
+    bucket_start:    {type: DATETIME, source: occurredAt, transform: floor_to_grain}
+  # Windows include the start and exclude the end. Lifetime has no bucket.
+  # Start with usage_user_hourly. Compare other grains against that baseline.
+  tables:
+    usage_user_hourly:
+      grain: hourly
+      key: [company_id, organization_id, user_id, meter_id, bucket_start]
+    usage_user_10m:
+      grain: 10m
+      key: [company_id, organization_id, user_id, meter_id, bucket_start]
+    usage_user_daily:
+      grain: daily
+      key: [company_id, organization_id, user_id, meter_id, bucket_start]
+    usage_user_lifetime:
+      grain: lifetime
+      key: [company_id, organization_id, user_id, meter_id]
+    usage_organization_hourly:
+      grain: hourly
+      key: [company_id, organization_id, meter_id, bucket_start]
+    usage_organization_10m:
+      grain: 10m
+      key: [company_id, organization_id, meter_id, bucket_start]
+    usage_organization_daily:
+      grain: daily
+      key: [company_id, organization_id, meter_id, bucket_start]
+    usage_organization_lifetime:
+      grain: lifetime
+      key: [company_id, organization_id, meter_id]
+    usage_company_hourly:
+      grain: hourly
+      key: [company_id, meter_id, bucket_start]
+    usage_company_10m:
+      grain: 10m
+      key: [company_id, meter_id, bucket_start]
+    usage_company_daily:
+      grain: daily
+      key: [company_id, meter_id, bucket_start]
+    usage_company_lifetime:
+      grain: lifetime
+      key: [company_id, meter_id]
+
+# Each mapping is output column → raw input. For higher-level rollups,
+# SUM the existing output columns, including event_count and flag counts.
+measures:
+  type: BIGINT
+  aggregate: SUM
+  base:
+    event_count: 1
+    usage_units: usageUnits
+  # Convert true to 1 and false to 0 before summing.
+  flag_counts:
+    # Ingestion
+    used_batch_ingest_events: usedBatchIngest
+    used_streaming_ingest_events: usedStreamingIngest
+    used_bulk_upload_events: usedBulkUpload
+    used_schema_validation_events: usedSchemaValidation
+    used_deduplication_events: usedDeduplication
+    used_compression_events: usedCompression
+    used_auto_schema_events: usedAutoSchema
+    used_backfill_events: usedBackfill
+    had_rejected_rows_events: hadRejectedRows
+    had_late_rows_events: hadLateRows
+    # Processing
+    used_streaming_job_events: usedStreamingJob
+    used_batch_job_events: usedBatchJob
+    used_windowing_events: usedWindowing
+    used_join_events: usedJoin
+    used_enrichment_events: usedEnrichment
+    used_udf_events: usedUdf
+    used_checkpoint_events: usedCheckpoint
+    used_gpu_events: usedGpu
+    used_autoscaling_events: usedAutoscaling
+    used_replay_events: usedReplay
+    # Storage
+    used_hot_storage_events: usedHotStorage
+    used_archive_storage_events: usedArchiveStorage
+    used_object_store_events: usedObjectStore
+    used_replication_events: usedReplication
+    used_encryption_events: usedEncryption
+    used_snapshots_events: usedSnapshots
+    used_versioning_events: usedVersioning
+    used_compaction_events: usedCompaction
+    used_tiering_events: usedTiering
+    used_restore_events: usedRestore
+    # Queries
+    used_sql_events: usedSql
+    used_dashboard_events: usedDashboard
+    used_prepared_statement_events: usedPreparedStatement
+    used_result_cache_events: usedResultCache
+    used_data_cache_events: usedDataCache
+    used_index_events: usedIndex
+    used_materialized_view_events: usedMaterializedView
+    used_spill_events: usedSpill
+    used_federation_events: usedFederation
+    had_query_timeout_events: hadQueryTimeout
+    # Delivery
+    used_export_events: usedExport
+    used_webhook_events: usedWebhook
+    used_scheduled_delivery_events: usedScheduledDelivery
+    used_cross_region_events: usedCrossRegion
+    used_public_network_events: usedPublicNetwork
+    used_private_link_events: usedPrivateLink
+    used_premium_delivery_events: usedPremiumDelivery
+    used_retry_events: usedRetry
+    had_delivery_failure_events: hadDeliveryFailure
+    had_throttling_events: hadThrottling
+  # Add each event's deltas directly.
+  counters:
+    # Ingestion
+    batches_received: batchesReceived
+    files_uploaded: filesUploaded
+    records_received: recordsReceived
+    records_accepted: recordsAccepted
+    records_rejected: recordsRejected
+    duplicate_records: duplicateRecords
+    late_records: lateRecords
+    schemas_validated: schemasValidated
+    ingest_bytes: ingestBytes
+    decompressed_bytes: decompressedBytes
+    # Processing
+    jobs_started: jobsStarted
+    jobs_completed: jobsCompleted
+    tasks_executed: tasksExecuted
+    records_processed: recordsProcessed
+    records_emitted: recordsEmitted
+    windows_closed: windowsClosed
+    joins_executed: joinsExecuted
+    udf_calls: udfCalls
+    checkpoints_written: checkpointsWritten
+    compute_millis: computeMillis
+    # Storage
+    objects_created: objectsCreated
+    objects_read: objectsRead
+    objects_deleted: objectsDeleted
+    bytes_written: bytesWritten
+    bytes_read: bytesRead
+    bytes_archived: bytesArchived
+    bytes_restored: bytesRestored
+    bytes_replicated: bytesReplicated
+    snapshots_created: snapshotsCreated
+    compactions_completed: compactionsCompleted
+    # Queries
+    queries_started: queriesStarted
+    queries_completed: queriesCompleted
+    queries_failed: queriesFailed
+    queries_timed_out: queriesTimedOut
+    cache_hits: cacheHits
+    cache_misses: cacheMisses
+    rows_scanned: rowsScanned
+    rows_returned: rowsReturned
+    bytes_scanned: bytesScanned
+    spill_bytes: spillBytes
+    # Delivery
+    exports_completed: exportsCompleted
+    files_delivered: filesDelivered
+    webhook_calls: webhookCalls
+    delivery_attempts: deliveryAttempts
+    delivery_failures: deliveryFailures
+    delivery_retries: deliveryRetries
+    records_delivered: recordsDelivered
+    egress_bytes: egressBytes
+    cross_region_bytes: crossRegionBytes
+    throttled_requests: throttledRequests

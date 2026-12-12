@@ -1,0 +1,36 @@
+module(name = "streaming_playground")
+
+bazel_dep(name = "rules_java", version = "8.14.0")
+bazel_dep(name = "rules_jvm_external", version = "6.8")
+bazel_dep(name = "rules_python", version = "1.5.4")
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(python_version = "3.12")
+
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+pip.parse(
+    hub_name = "pip",
+    python_version = "3.12",
+    requirements_lock = "//:requirements.lock",
+)
+use_repo(pip, "pip")
+
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    lock_file = "//:maven_install.json",
+    known_contributing_modules = ["protobuf", "streaming_playground"],
+    artifacts = [
+        "org.apache.avro:avro:1.12.0",
+        "org.apache.avro:avro-compiler:1.12.0",
+        "org.apache.kafka:kafka-clients:4.2.0",
+        "com.fasterxml.jackson.core:jackson-databind:2.18.3",
+        "org.yaml:snakeyaml:2.4",
+        "org.junit.platform:junit-platform-console-standalone:1.13.4",
+        "org.apache.flink:flink-streaming-java:2.2.1",
+        "org.apache.flink:flink-clients:2.2.1",
+        "org.apache.flink:flink-connector-base:2.2.1",
+        "org.apache.flink:flink-connector-kafka:5.0.0-2.2",
+    ],
+    repositories = ["https://repo.maven.apache.org/maven2"],
+)
+use_repo(maven, "maven")

@@ -8,3 +8,7 @@ coverage.out
 *.log
 
 /.agent/
+/bazel-*
+/.usage-runs/
+__pycache__/
+*.pyc
