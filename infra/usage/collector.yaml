@@ -1,0 +1,44 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: starrocks-fe
+          scrape_interval: 5s
+          scrape_timeout: 4s
+          fallback_scrape_protocol: PrometheusText0.0.4
+          static_configs:
+            - targets: ["starrocks:8030"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: 'starrocks_fe_(routine_load_(rows|error_rows|receive_bytes|jobs)|query_latency|max_tablet_compaction_score)'
+              action: keep
+        - job_name: starrocks-be
+          scrape_interval: 5s
+          scrape_timeout: 4s
+          fallback_scrape_protocol: PrometheusText0.0.4
+          static_configs:
+            - targets: ["starrocks:8040"]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: 'starrocks_be_(compaction_bytes_total|process_mem_bytes|disks_data_used_capacity)'
+              action: keep
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  batch:
+    timeout: 1s
+exporters:
+  otlp_http/lgtm:
+    endpoint: http://observability:4318
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/lgtm]

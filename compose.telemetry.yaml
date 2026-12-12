@@ -1,0 +1,24 @@
+# Optional overlay for the isolated usage workspace. Enabled by USAGE_GRAFANA=1.
+services:
+  observability:
+    image: grafana/otel-lgtm:0.27.1
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/custom/usage.json
+    ports: ["127.0.0.1:${USAGE_GRAFANA_PORT:-13000}:3000"]
+    volumes:
+      - ./infra/grafana/dashboards/usage.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/usage.json:ro
+      - ./infra/grafana/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/custom.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:3000/api/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.157.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    ports: ["127.0.0.1:${USAGE_OTLP_PORT:-14318}:4318"]
+    volumes:
+      - ./infra/usage/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    depends_on:
+      observability: {condition: service_healthy}
