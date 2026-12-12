@@ -71,6 +71,14 @@ Previewing a spec never certifies a deployment. Running the Flink or storage com
 
 Choose `live` for fresh timestamps and probes. The business digest excludes the send clock. Choose `frozen` for a bounded framed replay or `history` for reads over a fixed population. Keep the epoch at UTC midnight. `input.history_days` controls the event-time range. A live `probe_every` defaults to one probe per second with a minimum interval of two events. Historic timestamps cannot establish visibility delay.
 
+## Interpret a run
+
+- Run `./scripts/usage check --case runner --profile local` or use profile `local-flink` to test one short-lived, 60-event fixture with six visibility probes. These checks keep evidence in `.usage-runs/.fixtures/` outside named studies. Set `USAGE_GRAFANA=1` for an optional local dashboard. Scrapes in `profiles/*.prom.gz` survive teardown.
+- The requested rate controls live pacing. In frozen and history mode it sets the size together with the timing fields. The generator publishes those records without throttling. Timed reads begin after drain. In live mode the send clock starts warm-up, SQL runs during ingestion and a producer overrun of more than 5% invalidates the trial. A probe uses its own meter and counts toward the event total. It measures send to first SQL observation at 250 ms polling intervals.
+- The client records the first query of each phase and every hundredth request from client zero with profiling enabled. Server timing comes from the profile summary when available. Report it separately from client time through the last row. Check empty results and lag before interpreting latency. A trial with only empty reads cannot win a query comparison.
+- Use `cache: warm` for the default repeated reads. On qualified hybrid history only, `cold` issues one first read per block with one client and zero warm-up. It cannot produce QPS. `mixed` alternates recent and historical ranges and requires at least two non-overlapping windows. Both require observed [remote bytes](https://docs.starrocks.io/docs/using_starrocks/caching/block_cache/) in measured query profiles. A first read can still be partially cached. Keep cache states in separate studies.
+- Use fresh hardware inventory before external qualification. A host, volume or inventory change requires requalification. Dedicated profiles require externally provisioned resources. The local Flink comparison never submits jobs to external clusters.
+
 ## Read and retain the evidence
 
 Set `USAGE_RESULTS_DIR` before the first command to use a durable directory. The default is `.usage-runs` under the checkout. Keep the same location for qualifications and trials. Local files survive Compose teardown. Back up the whole study directory separately. Use synthetic inputs and credential aliases because the archive includes source and event data.

@@ -2,7 +2,35 @@
 
 A local, observable playground for learning modern streaming systems. The first slice uses Apache Kafka, Apache Flink, Avro, Apicurio Registry, Java, Go, and OpenTelemetry around a small e-commerce order stream.
 
-## Architecture
+## StarRocks usage benchmark
+
+The [architecture and setup guide](docs/usage-benchmark.html) covers the second workload. Open it locally in a browser. The usage stack runs separately from the order demo. It uses Bazel 8.4.2, Java 21, Python 3.12, Kafka 4.3.1, Apicurio 3.3.0, StarRocks 4.1.4 and optionally Flink 2.2.1.
+
+Install Bazelisk as `bazel` or `bazelisk` and start Docker with Compose v2 or newer. The usage launcher also accepts an absolute `BAZEL` path or an untracked `bin/bazel` in this checkout. Bazel fetches pinned tools and dependencies on the first build. The ARM64 local checks used Docker Desktop with about 16 GiB assigned. The local all-in-one FE and BE demonstrate correctness only.
+
+```bash
+# Preview only. No containers or benchmark runs.
+./scripts/usage plan benchmarks/starrocks/experiments/user-hourly.yaml
+
+# Each of these creates a disposable isolated project and retains local evidence.
+./scripts/usage check --case replay --profile kafka
+./scripts/usage check --case direct --profile local
+./scripts/usage check --case query --profile local
+./scripts/usage check --case layouts --profile local
+./scripts/usage check --case runner --profile local
+./scripts/usage check --case end-to-end --profile local-flink
+```
+
+For an interactive session run `USAGE_GRAFANA=1 ./scripts/usage up --workspace demo --profile local`. Open the printed Grafana port on 127.0.0.1 and select **StarRocks usage experiments**. Run `./scripts/usage check --case query --workspace demo` and finish with `./scripts/usage down --workspace demo`. This removes the isolated containers and volumes. Each check creates temporary tables and removes them on completion. Flink recovery requires a completely fresh topic pair.
+
+```bash
+bazel test //:python_deps_test //contracts/usage/... //producers/usage-generator-java/... \
+  //jobs/flink/usage-aggregation-java/... //benchmarks/starrocks/...
+```
+
+See [usage contracts](contracts/usage/README.md), [generator](producers/usage-generator-java/README.md), [Flink recovery](jobs/flink/usage-aggregation-java/README.md), [storage qualification](infra/starrocks/profiles/README.md) and the [experiment runbook](benchmarks/starrocks/README.md). The commands below apply to the original order demo.
+
+## Order demo architecture
 
 ```text
 HTTP/demo traffic
