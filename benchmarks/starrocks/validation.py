@@ -1,7 +1,6 @@
 """Checks for a bounded stream, including deliberately rejected data."""
 import json
 import time
-from benchmarks.starrocks.workloads.resolve import QUERIES
 
 from benchmarks.starrocks import producer
 from benchmarks.starrocks.clients.python import runner
@@ -9,6 +8,7 @@ from benchmarks.starrocks.database import database, loading, query
 from benchmarks.starrocks.layouts import loader
 from benchmarks.starrocks.layouts.project import TABLES
 from benchmarks.starrocks.verification import truth
+from benchmarks.starrocks.workloads.resolve import QUERIES
 
 
 def compare_query(conn, name, layout, root):
@@ -86,6 +86,15 @@ def check_database(state, root, case):
         with database(state) as (conn, name):
             for layout in selected:
                 results["wide_" + layout] = one_layout(state, conn, name, layout, wide, meta)
+        duplicate = root / "duplicate"
+        meta = producer.publish(state, duplicate, {"fixture": "duplicate", "count": 2})
+        with database(state) as (conn, name):
+            results["duplicate"] = one_layout(state, conn, name, "usage_user_hourly", duplicate, meta)
+            rows = list(producer.events(duplicate))
+            if rows[0] != rows[1] or results["duplicate"]["rows"] != 1:
+                raise AssertionError("expected two identical increments for one aggregate key")
+            results["duplicate"]["received"] = 2
+            results["duplicate"]["unique_ids"] = 1
         results["malformed"] = negative(state, root / "negative")
     if case == "storage":
         from benchmarks.starrocks.runner.capabilities import qualify
