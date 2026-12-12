@@ -54,3 +54,42 @@ services:
       nofile:
         soft: 65535
         hard: 65535
+  checkpoint-init:
+    image: flink:2.2.1-java21
+    profiles: [flink]
+    user: root
+    entrypoint: ["/bin/sh", "-c", "chown flink:flink /opt/flink/checkpoints"]
+    volumes: ["checkpoints:/opt/flink/checkpoints"]
+  jobmanager:
+    image: flink:2.2.1-java21
+    profiles: [flink]
+    command: jobmanager
+    depends_on:
+      checkpoint-init: {condition: service_completed_successfully}
+      registry: {condition: service_healthy}
+    environment: &flink-env
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        rest.address: jobmanager
+        rest.bind-address: 0.0.0.0
+        taskmanager.numberOfTaskSlots: 2
+        parallelism.default: 1
+        restart-strategy.type: fixed-delay
+        restart-strategy.fixed-delay.attempts: 6
+        restart-strategy.fixed-delay.delay: 3s
+    volumes: ["checkpoints:/opt/flink/checkpoints"]
+    ports: ["127.0.0.1:${USAGE_FLINK_PORT:-18081}:8081"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/overview >/dev/null"]
+      interval: 5s
+      retries: 30
+  taskmanager:
+    image: flink:2.2.1-java21
+    profiles: [flink]
+    command: taskmanager
+    depends_on:
+      jobmanager: {condition: service_healthy}
+    environment: *flink-env
+    volumes: ["checkpoints:/opt/flink/checkpoints"]
+volumes:
+  checkpoints:

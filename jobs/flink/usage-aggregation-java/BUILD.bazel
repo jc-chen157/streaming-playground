@@ -1,0 +1,44 @@
+load("@rules_java//java:defs.bzl", "java_binary", "java_library")
+load("//contracts/usage:test.bzl", "usage_test")
+
+FLINK_RUNTIME = [
+    "@maven//:org_apache_flink_flink_clients",
+    "@maven//:org_apache_flink_flink_connector_base",
+    "@maven//:org_apache_flink_flink_core",
+    "@maven//:org_apache_flink_flink_core_api",
+    "@maven//:org_apache_flink_flink_runtime",
+    "@maven//:org_apache_flink_flink_streaming_java",
+]
+
+java_library(
+    name = "provided",
+    exports = FLINK_RUNTIME,
+    neverlink = True,
+)
+
+DEPS = [
+    "//contracts/usage:records",
+    "//contracts/usage/transport:wire",
+    "@maven//:org_apache_avro_avro",
+    "@maven//:org_apache_flink_flink_connector_kafka",
+    "@maven//:org_yaml_snakeyaml",
+]
+
+java_library(
+    name = "pipeline",
+    srcs = ["UsageAggregationJob.java", "UsageProjection.java", "DeltaEmitter.java"],
+    deps = DEPS + [":provided"],
+)
+
+java_binary(
+    name = "job",
+    main_class = "dev.streamingplayground.usage.UsageAggregationJob",
+    runtime_deps = [":pipeline"],
+)
+
+usage_test(
+    name = "aggregation_test",
+    srcs = ["AggregationTest.java"],
+    test_class = "dev.streamingplayground.usage.AggregationTest",
+    deps = [":pipeline"] + DEPS + FLINK_RUNTIME,
+)
