@@ -10,3 +10,11 @@ queries:
   user_10m_1h: {entity: user, grain: 10m, hours: 1}
   organization_daily_30d: {entity: organization, grain: daily, hours: 720}
   company_lifetime: {entity: company, grain: lifetime}
+  user_daily_30d: {entity: user, grain: daily, hours: 720}
+  user_lifetime: {entity: user, grain: lifetime}
+  organization_10m_1h: {entity: organization, grain: 10m, hours: 1}
+  organization_hourly_24h: {entity: organization, grain: hourly, hours: 24}
+  organization_lifetime: {entity: organization, grain: lifetime}
+  company_10m_1h: {entity: company, grain: 10m, hours: 1}
+  company_hourly_24h: {entity: company, grain: hourly, hours: 24}
+  company_daily_30d: {entity: company, grain: daily, hours: 720}

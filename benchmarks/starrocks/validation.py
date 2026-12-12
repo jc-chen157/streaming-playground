@@ -1,6 +1,6 @@
 """Checks for a bounded stream, including deliberately rejected data."""
 import json
-from pathlib import Path
+from benchmarks.starrocks.workloads.resolve import QUERIES
 
 from benchmarks.starrocks import producer
 from benchmarks.starrocks.clients.python import runner
@@ -11,11 +11,15 @@ from benchmarks.starrocks.verification import truth
 
 
 def compare_query(conn, name, layout, root):
+    entity, grain = layout.split("_")[1:] if layout != "raw" else ("user", "hourly")
+    workload = next(key for key, spec in QUERIES.items()
+                    if spec["entity"] == entity and spec["grain"] == grain)
+    start = 1767225600000 + (9 * 3600000 if grain == "10m" else 0)
     params = dict(company_id=1, organization_id=1, user_id=1, meter_id="api_requests",
-                  start_ms=1767225600000, end_ms=1767312000000)
+                  start_ms=start, end_ms=start + QUERIES[workload].get("hours", 0) * 3600000)
     samples = []
     for projection in ["narrow", "full"]:
-        args = (conn, name, layout, "user_hourly_24h", projection, params)
+        args = (conn, name, layout, workload, projection, params)
         plan = runner.explain(*args)
         if layout.lower() not in plan.lower():
             raise AssertionError(f"unexpected scan plan {plan}")
@@ -69,7 +73,7 @@ def check_database(state, root, case):
     with database(state) as (conn, name):
         results["version"] = query(conn, "SELECT current_version()")[0][0]
         for layout in selected:
-            results[layout] = one_layout(state, conn, name, layout, root, manifest, case == "query")
+            results[layout] = one_layout(state, conn, name, layout, root, manifest, case in ("query", "layouts", "storage"))
     if case == "direct":
         wide = root / "wide"
         meta = producer.publish(state, wide, {"fixture": "wide", "count": 4})
