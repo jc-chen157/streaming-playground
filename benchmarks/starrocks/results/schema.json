@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Terminal usage trial outcome (outcome.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version","block","variant","attempt","status","eligible","reason","cleanup_error","finished_at","checksums_sha256"],
+  "properties": {
+    "version": {"const": 1},
+    "block": {"type":"integer","minimum":1},
+    "variant": {"type":"string","pattern":"^[a-z][a-z0-9_-]{0,62}$"},
+    "attempt": {"type":"integer","minimum":1},
+    "status":{"enum":["failed","complete"]},
+    "eligible":{"type":"boolean"},
+    "reason":{"type":"string"},
+    "cleanup_error":{"type":"string"},
+    "finished_at":{"type":"string","format":"date-time"},
+    "checksums_sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}
+  },
+  "if":{"properties":{"eligible":{"const":true}}},
+  "then":{"properties":{"status":{"const":"complete"},"reason":{"const":""},"cleanup_error":{"const":""}}},
+  "else":{"properties":{"status":{"const":"failed"},"reason":{"minLength":1}}}
+}
