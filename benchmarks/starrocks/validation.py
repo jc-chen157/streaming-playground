@@ -1,0 +1,84 @@
+"""Checks for a bounded stream, including deliberately rejected data."""
+import json
+from pathlib import Path
+
+from benchmarks.starrocks import producer
+from benchmarks.starrocks.clients.python import runner
+from benchmarks.starrocks.database import database, loading, query
+from benchmarks.starrocks.layouts import loader
+from benchmarks.starrocks.layouts.project import TABLES
+from benchmarks.starrocks.verification import truth
+
+
+def compare_query(conn, name, layout, root):
+    params = dict(company_id=1, organization_id=1, user_id=1, meter_id="api_requests",
+                  start_ms=1767225600000, end_ms=1767312000000)
+    samples = []
+    for projection in ["narrow", "full"]:
+        args = (conn, name, layout, "user_hourly_24h", projection, params)
+        plan = runner.explain(*args)
+        if layout.lower() not in plan.lower():
+            raise AssertionError(f"unexpected scan plan {plan}")
+        sample, rows = runner.run(*args, profile=True)
+        if sample["error"]:
+            raise RuntimeError(sample["error"])
+        truth.verify_query(rows, producer.events(root), *args[3:])
+        (root / f"{layout}-{projection}.json").write_text(json.dumps({"plan": plan, **sample}))
+        samples.append(sample["elapsed_ns"])
+    return samples
+
+
+def one_layout(state, conn, name, layout, root, manifest, with_queries=False):
+    starts = producer.partitions(manifest, "start")
+    last = {p: off - 1 for p, off in producer.partitions(manifest, "end").items()}
+    with loading(state, conn, name, layout, starts) as sql:
+        (root / f"{layout}.json").write_text(json.dumps(sql))
+        loader.wait(conn, name, layout, manifest["count"], last_offsets=last)
+        result = truth.verify(conn, name, layout, producer.events(root))
+        if with_queries:
+            result["elapsed_ns"] = compare_query(conn, name, layout, root)
+        return result
+
+
+def negative(state, root):
+    manifest = producer.publish(state, root, {"count": 1, "fixture": "invalid"})
+    with database(state) as (conn, name):
+        with loading(state, conn, name, "raw", producer.partitions(manifest, "start")):
+            try:
+                loader.wait(conn, name, "raw", 1, timeout_s=45)
+            except loader.LoadError:
+                snapshot = loader.status(conn, name, "raw")
+                if snapshot["error_rows"] or snapshot["state"] == "PAUSED":
+                    return snapshot["state"]
+                raise
+            raise AssertionError("malformed fixture was accepted")
+
+
+def check_database(state, root, case):
+    if case in ("flink-recovery", "end-to-end"):
+        from benchmarks.starrocks.flink import recover
+        return recover(state, root, case)
+    if state["profile"] == "kafka":
+        raise ValueError("need a StarRocks workspace")
+    if case == "storage":
+        from benchmarks.starrocks.environments.preflight import inspect
+        proof = inspect(state)
+    manifest = producer.publish(state, root, {"fixture": "direct", "count": 11})
+    selected = list(TABLES) if case == "layouts" else ["raw", "usage_user_hourly"]
+    results = {}
+    with database(state) as (conn, name):
+        results["version"] = query(conn, "SELECT current_version()")[0][0]
+        for layout in selected:
+            results[layout] = one_layout(state, conn, name, layout, root, manifest, case == "query")
+    if case == "direct":
+        wide = root / "wide"
+        meta = producer.publish(state, wide, {"fixture": "wide", "count": 4})
+        with database(state) as (conn, name):
+            for layout in selected:
+                results["wide_" + layout] = one_layout(state, conn, name, layout, wide, meta)
+        results["malformed"] = negative(state, root / "negative")
+    if case == "storage":
+        from benchmarks.starrocks.runner.capabilities import qualify
+        qualify(state["profile"], proof)
+        results["storage"] = proof
+    return results

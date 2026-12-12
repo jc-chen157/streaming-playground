@@ -1,0 +1,12 @@
+# The result contains the bucket (unless lifetime), then the selected measures in order.
+# Clients bind a single key and a half-open UTC interval. Lifetime always reads all history.
+keys:
+  user: [company_id, organization_id, user_id, meter_id]
+  organization: [company_id, organization_id, meter_id]
+  company: [company_id, meter_id]
+narrow: [usage_units, used_gpu_events, records_received, bytes_scanned, compute_millis, delivery_retries]
+queries:
+  user_hourly_24h: {entity: user, grain: hourly, hours: 24}
+  user_10m_1h: {entity: user, grain: 10m, hours: 1}
+  organization_daily_30d: {entity: organization, grain: daily, hours: 720}
+  company_lifetime: {entity: company, grain: lifetime}
