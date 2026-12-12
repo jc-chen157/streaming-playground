@@ -1,0 +1,38 @@
+version: 1
+id: organization-day
+question: How much does a daily organization layout save over its hourly counterpart?
+metric: query_p95_ms
+interpretation: Require the same organization, meter and day boundaries on both layouts.
+factor: layout
+baseline: hourly
+variants:
+  hourly: {layout: usage_organization_hourly}
+  daily: {layout: usage_organization_daily}
+environment: local
+path: direct
+input:
+  mode: live
+  seed: 366
+  epoch_utc: "2026-01-01T00:00:00Z"
+  history_days: 30
+  companies: 2
+  organizations_per_company: 3
+  users_per_organization: 20
+  meters: [api_requests]
+  partitions: 3
+  distribution: uniform
+  feature_density: 0.2
+  rate_eps: 100
+workload:
+  id: organization_daily_30d
+  projection: narrow
+  clients: 1
+  schedule: closed_loop
+  cache: warm
+timing:
+  warmup_s: 30
+  measure_s: 60
+  drain_timeout_s: 120
+  sample_s: 5
+blocks: 2
+order: balanced

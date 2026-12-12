@@ -1,0 +1,37 @@
+version: 1
+id: storage
+question: How does warm read latency change between two qualified storage architectures?
+metric: query_p95_ms
+interpretation: Compare matched workers, verifying cache use and recording replication differences.
+factor: environment
+baseline: nvme
+variants:
+  nvme: {environment: nvme}
+  hybrid: {environment: hybrid}
+layout: usage_user_hourly
+path: direct
+input:
+  mode: history
+  seed: 366
+  epoch_utc: "2026-01-01T00:00:00Z"
+  companies: 2
+  organizations_per_company: 3
+  users_per_organization: 20
+  meters: [api_requests]
+  partitions: 3
+  distribution: uniform
+  feature_density: 0.2
+  rate_eps: 100
+workload:
+  id: user_hourly_24h
+  projection: narrow
+  clients: 1
+  schedule: closed_loop
+  cache: warm
+timing:
+  warmup_s: 30
+  measure_s: 60
+  drain_timeout_s: 120
+  sample_s: 5
+blocks: 2
+order: balanced

@@ -1,0 +1,38 @@
+version: 1
+id: company-history
+question: Can company daily rows answer a full-history total within the lifetime table's read cost?
+metric: query_p95_ms
+interpretation: Compare full retained history with one cutoff and no expiration.
+factor: layout
+baseline: daily
+variants:
+  daily: {layout: usage_company_daily}
+  lifetime: {layout: usage_company_lifetime}
+environment: local
+path: direct
+input:
+  mode: history
+  seed: 366
+  epoch_utc: "2026-01-01T00:00:00Z"
+  history_days: 365
+  companies: 2
+  organizations_per_company: 3
+  users_per_organization: 20
+  meters: [api_requests]
+  partitions: 3
+  distribution: uniform
+  feature_density: 0.2
+  rate_eps: 100
+workload:
+  id: company_lifetime
+  projection: narrow
+  clients: 1
+  schedule: closed_loop
+  cache: warm
+timing:
+  warmup_s: 30
+  measure_s: 60
+  drain_timeout_s: 120
+  sample_s: 5
+blocks: 2
+order: balanced

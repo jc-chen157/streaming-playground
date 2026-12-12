@@ -1,0 +1,40 @@
+version: 1
+id: flush
+question: How does the delta flush interval affect visibility under a fixed checkpoint cadence?
+metric: probe_p95_ms
+interpretation: Relate committed delta volume to probe delay. Account for final outstanding timers.
+factor: flush_s
+baseline: standard
+variants:
+  standard: {flush_s: 10}
+  fast: {flush_s: 1}
+  slow: {flush_s: 60}
+environment: local
+layout: usage_user_hourly
+path: flink
+checkpoint_s: 10
+input:
+  mode: live
+  seed: 366
+  epoch_utc: "2026-01-01T00:00:00Z"
+  companies: 2
+  organizations_per_company: 3
+  users_per_organization: 20
+  meters: [api_requests]
+  partitions: 3
+  distribution: uniform
+  feature_density: 0.2
+  rate_eps: 100
+workload:
+  id: user_hourly_24h
+  projection: narrow
+  clients: 1
+  schedule: closed_loop
+  cache: warm
+timing:
+  warmup_s: 30
+  measure_s: 60
+  drain_timeout_s: 120
+  sample_s: 5
+blocks: 3
+order: balanced

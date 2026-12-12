@@ -1,0 +1,39 @@
+version: 1
+id: flink-path
+question: How much visibility delay does Flink introduce for the same hourly keys?
+metric: probe_p95_ms
+interpretation: Require committed-only reads and all deltas after the final checkpoint.
+factor: path
+baseline: direct
+variants:
+  direct: {path: direct}
+  flink: {path: flink}
+environment: local
+layout: usage_user_hourly
+flush_s: 10
+checkpoint_s: 10
+input:
+  mode: live
+  seed: 366
+  epoch_utc: "2026-01-01T00:00:00Z"
+  companies: 2
+  organizations_per_company: 3
+  users_per_organization: 20
+  meters: [api_requests]
+  partitions: 3
+  distribution: uniform
+  feature_density: 0.2
+  rate_eps: 100
+workload:
+  id: user_hourly_24h
+  projection: narrow
+  clients: 1
+  schedule: closed_loop
+  cache: warm
+timing:
+  warmup_s: 30
+  measure_s: 60
+  drain_timeout_s: 120
+  sample_s: 5
+blocks: 2
+order: balanced
