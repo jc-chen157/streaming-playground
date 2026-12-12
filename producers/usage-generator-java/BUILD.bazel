@@ -1,0 +1,29 @@
+load("@rules_java//java:defs.bzl", "java_binary", "java_library")
+load("//contracts/usage:test.bzl", "usage_test")
+
+DEPS = [
+    "//contracts/usage:records",
+    "//contracts/usage/transport:wire",
+    "@maven//:com_fasterxml_jackson_core_jackson_databind",
+    "@maven//:org_apache_avro_avro",
+    "@maven//:org_apache_kafka_kafka_clients",
+]
+
+java_library(
+    name = "simulator",
+    srcs = ["Scenario.java", "UsageGenerator.java", "Evidence.java"],
+    deps = DEPS,
+)
+
+java_binary(
+    name = "generator",
+    main_class = "dev.streamingplayground.usage.UsageGenerator",
+    runtime_deps = [":simulator"],
+)
+
+usage_test(
+    name = "generator_test",
+    srcs = ["GeneratorTest.java"],
+    test_class = "dev.streamingplayground.usage.GeneratorTest",
+    deps = DEPS + [":simulator"],
+)
