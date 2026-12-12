@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Usage experiment v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version","id","question","factor","baseline","variants","input","workload","timing","blocks","order"],
+  "properties": {
+    "version": {"const": 1},
+    "id": {"$ref":"#/$defs/name"},
+    "question": {"$ref":"#/$defs/text"},
+    "metric": {"enum":["query_p95_ms","query_p99_ms","probe_p95_ms","qps"]},
+    "interpretation": {"$ref":"#/$defs/text"},
+    "factor": {"enum":["layout","environment","path","flush_s","checkpoint_s","batch_s"]},
+    "baseline": {"$ref":"#/$defs/name"},
+    "variants": {
+      "type": "object",
+      "minProperties": 2,
+      "propertyNames": {"$ref":"#/$defs/name"},
+      "additionalProperties": {
+        "type":"object", "minProperties":1, "maxProperties":1,
+        "additionalProperties":false,
+        "properties":{
+          "layout":{"$ref":"#/$defs/layout"},
+          "environment":{"$ref":"#/$defs/environment"},
+          "path":{"$ref":"#/$defs/path"},
+          "flush_s":{"$ref":"#/$defs/positive"},
+          "checkpoint_s":{"$ref":"#/$defs/positive"},
+          "batch_s":{"type":"integer","minimum":5,"maximum":60}
+        }
+      }
+    },
+    "layout": {"$ref":"#/$defs/layout"},
+    "environment": {"$ref":"#/$defs/environment"},
+    "path": {"$ref":"#/$defs/path"},
+    "flush_s":{"$ref":"#/$defs/positive"},
+    "checkpoint_s":{"$ref":"#/$defs/positive"},
+    "batch_s":{"type":"integer","minimum":5,"maximum":60},
+    "input":{
+      "type":"object", "additionalProperties":false,
+      "required":["mode","seed","epoch_utc","companies","organizations_per_company","users_per_organization","meters","partitions","distribution","feature_density","rate_eps"],
+      "properties":{
+        "mode":{"enum":["live","frozen","history"]},
+        "seed":{"type":"integer","minimum":0,"maximum":9223372036854775807},
+        "epoch_utc":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+        "companies":{"$ref":"#/$defs/positive"},
+        "organizations_per_company":{"$ref":"#/$defs/positive"},
+        "users_per_organization":{"$ref":"#/$defs/positive"},
+        "meters":{"type":"array","items":{"type":"string","not":{"pattern":"^probe_"},"pattern":"^[A-Za-z0-9_.-]{1,64}$"},"minItems":1,"uniqueItems":true},
+        "partitions":{"$ref":"#/$defs/positive"},
+        "distribution":{"enum":["uniform","hot"]},
+        "feature_density":{"type":"number","minimum":0,"maximum":1},
+        "history_days":{"$ref":"#/$defs/positive"},
+        "probe_every":{"type":"integer","minimum":2},
+        "late_every":{"type":"integer","minimum":0},
+        "rate_eps":{"$ref":"#/$defs/positive"}
+      }
+    },
+    "workload":{
+      "type":"object","additionalProperties":false,
+      "required":["id","projection","clients","schedule","cache"],
+      "properties":{
+        "id":{"$ref":"#/$defs/name"},
+        "projection":{"enum":["narrow","full"]},
+        "clients":{"$ref":"#/$defs/positive"},
+        "schedule":{"const":"closed_loop"},
+        "cache":{"enum":["warm","cold","mixed"]}
+      }
+    },
+    "timing":{
+      "type":"object","additionalProperties":false,
+      "required":["warmup_s","measure_s","drain_timeout_s","sample_s"],
+      "properties":{
+        "warmup_s":{"type":"integer","minimum":0},
+        "measure_s":{"$ref":"#/$defs/positive"},
+        "drain_timeout_s":{"$ref":"#/$defs/positive"},
+        "sample_s":{"$ref":"#/$defs/positive"}
+      }
+    },
+    "blocks":{"$ref":"#/$defs/positive"},
+    "order":{"const":"balanced"}
+  },
+  "$defs":{
+    "name":{"type":"string","pattern":"^[a-z][a-z0-9_-]{0,62}$"},
+    "text":{"type":"string","minLength":1},
+    "positive":{"type":"integer","minimum":1},
+    "layout":{"type":"string","pattern":"^(raw|usage_(user|organization|company)_(10m|hourly|daily|lifetime))$"},
+    "environment":{"enum":["local","nvme","hybrid"]},
+    "path":{"enum":["direct","flink"]}
+  }
+}
