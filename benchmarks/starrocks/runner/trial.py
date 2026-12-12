@@ -38,6 +38,12 @@ def reserve(name, text, definition, parent=None):
 
 def verify_inputs(study):
     hashes = study / "inputs.sha256"
+    if not (study / "inputs").is_dir():
+        raise ValueError("missing shared inputs directory")
+    if not hashes.exists() and any(
+        read(path).get("eligible") for path in (study / "attempts").glob("*/*/*/outcome.json")
+    ):
+        raise ValueError("missing shared inputs checksum")
     if hashes.exists() and hashes.read_text() != evidence.checksums(study / "inputs"):
         raise ValueError("shared inputs checksum mismatch")
 
@@ -108,9 +114,12 @@ def run_cell(study, definition, cell, runtime):
         verify_inputs(study)
         if not (study / "inputs.sha256").exists():
             (study / "inputs.sha256").write_text(evidence.checksums(study / "inputs"))
-    except (Exception, KeyboardInterrupt) as exc:
+    except BaseException as exc:
         reason = f"{type(exc).__name__}: {exc}"
-        if isinstance(exc, KeyboardInterrupt):
+        if isinstance(getattr(exc, "result", None), dict):
+            # The oracle may include SQL Decimals and timestamps in its mismatch sample.
+            write(directory / "verification.json", json.loads(json.dumps(exc.result, default=str)))
+        if not isinstance(exc, Exception):
             raise
     finally:
         try:
