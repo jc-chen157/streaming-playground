@@ -1,0 +1,47 @@
+load("@rules_java//java:defs.bzl", "java_binary", "java_library")
+load(":test.bzl", "usage_test")
+
+AVRO = [
+    "usage-event-v1.avsc",
+    "usage-user-hourly-delta-v1.avsc",
+    "usage-user-daily-delta-v1.avsc",
+]
+
+exports_files(AVRO + ["usage-schemas.yaml"])
+
+filegroup(
+    name = "schemas",
+    srcs = AVRO + ["usage-schemas.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+java_binary(
+    name = "compile_schema",
+    srcs = ["CompileSchema.java"],
+    main_class = "dev.streamingplayground.usage.CompileSchema",
+    deps = ["@maven//:org_apache_avro_avro_compiler"],
+)
+
+genrule(
+    name = "generate",
+    srcs = AVRO,
+    outs = ["usage.srcjar"],
+    cmd = "$(location :compile_schema) $@ $(SRCS)",
+    tools = [":compile_schema"],
+)
+
+java_library(
+    name = "records",
+    srcs = [":generate"],
+    resources = ["usage-schemas.yaml"],
+    resource_strip_prefix = "schemas/usage",
+    visibility = ["//visibility:public"],
+    deps = ["@maven//:org_apache_avro_avro"],
+)
+
+usage_test(
+    name = "contract_test",
+    srcs = ["ContractTest.java"],
+    test_class = "dev.streamingplayground.usage.ContractTest",
+    deps = [":records", "@maven//:org_apache_avro_avro", "@maven//:org_yaml_snakeyaml"],
+)

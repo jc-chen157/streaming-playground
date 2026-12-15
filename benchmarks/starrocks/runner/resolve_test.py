@@ -15,6 +15,16 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual({c["events"] for c in preview["configs"].values()}, {9000})
         self.assertEqual(resolve(SPEC, 1)["overrides"], {"blocks": 1})
 
+    def test_mixed_study_archives_each_meter_query(self):
+        spec = yaml.safe_load(SPEC)
+        sql = resolve(SPEC)["sql"]["hourly"]
+        self.assertIn("api_included_requests", sql)
+        self.assertIn("storage_archive_byte_seconds", sql)
+        self.assertIn("transfer_public_bytes", sql)
+        spec["input"]["meters"] = ["unknown"]
+        with self.assertRaises(ValueError):
+            resolve(yaml.safe_dump(spec))
+
     def test_reject_uncontrolled_changes(self):
         for change in (
             {"baseline": "missing"}, {"forgotten": 0}, {"blocks": 1.5},

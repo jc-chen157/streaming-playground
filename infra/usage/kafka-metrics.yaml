@@ -1,0 +1,16 @@
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+rules:
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(BytesInPerSec|BytesOutPerSec|MessagesInPerSec|FailedProduceRequestsPerSec|FailedFetchRequestsPerSec), topic=(.+)><>Count'
+    name: kafka_topic_$1_total
+    labels:
+      topic: '$2'
+    type: COUNTER
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(BytesInPerSec|BytesOutPerSec|MessagesInPerSec)><>Count'
+    name: kafka_broker_$1_total
+    type: COUNTER
+  - pattern: 'kafka.network<type=RequestMetrics, name=RequestsPerSec, request=([^,]+)><>Count'
+    name: kafka_requests_total
+    labels:
+      request: '$1'
+    type: COUNTER

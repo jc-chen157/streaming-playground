@@ -1,5 +1,5 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_library")
-load("//contracts/usage:test.bzl", "usage_test")
+load("//schemas/usage:test.bzl", "usage_test")
 
 FLINK_RUNTIME = [
     "@maven//:org_apache_flink_flink_clients",
@@ -17,16 +17,25 @@ java_library(
 )
 
 DEPS = [
-    "//contracts/usage:records",
-    "//contracts/usage/transport:wire",
+    "//schemas/usage:records",
+    "//schemas/usage/transport:wire",
     "@maven//:org_apache_avro_avro",
+    "@maven//:org_apache_flink_flink_avro",
     "@maven//:org_apache_flink_flink_connector_kafka",
-    "@maven//:org_yaml_snakeyaml",
 ]
 
 java_library(
     name = "pipeline",
-    srcs = ["UsageAggregationJob.java", "UsageProjection.java", "DeltaEmitter.java"],
+    srcs = [
+        "DeltaEmitter.java",
+        "UsageAggregationJob.java",
+        "UsageEventDeserializer.java",
+        "UsageProjection.java",
+        "UserDayKey.java",
+        "UserDailyUsage.java",
+        "UserHourKey.java",
+        "UserHourlyUsage.java",
+    ],
     deps = DEPS + [":provided"],
 )
 
@@ -40,5 +49,5 @@ usage_test(
     name = "aggregation_test",
     srcs = ["AggregationTest.java"],
     test_class = "dev.streamingplayground.usage.AggregationTest",
-    deps = [":pipeline"] + DEPS + FLINK_RUNTIME,
+    deps = [":pipeline", "@maven//:org_yaml_snakeyaml"] + DEPS + FLINK_RUNTIME,
 )

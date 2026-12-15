@@ -10,6 +10,8 @@ from pathlib import Path
 
 import yaml
 
+from scripts import usage_grafana, usage_progress
+
 from . import capabilities, evidence, report, trial
 from .resolve import resolve
 
@@ -19,7 +21,8 @@ def _arguments(argv):
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("plan", "run"):
         command = commands.add_parser(name)
-        command.add_argument("spec", type=Path)
+        command.add_argument("spec", type=Path, help="YAML path or user-daily-strategy")
+        command.add_argument("--config", type=Path, help="daily settings YAML for the registered experiment")
         command.add_argument("--blocks", type=int)
         if name == "run":
             command.add_argument("--study", required=True)
@@ -61,24 +64,44 @@ def _cleanup(study, definition, runtime):
 
 
 def _run(study, runtime):
+    try:
+        with usage_progress.live_log(study, evidence.load(study)):
+            failure = _execute(study, runtime)
+    finally:
+        print("Verifying evidence and rendering offline reports…", file=sys.stderr, flush=True)
+        definition, entries, pairs = report.describe(study)
+        print(report.report(study, definition, entries, pairs) / "comparison.html", flush=True)
+    for issue in sorted({p["reason"] for p in pairs if "reason" in p}):
+        print(f"Comparison excluded · {issue}", file=sys.stderr)
+    return failure or int(any("reason" in pair for pair in pairs))
+
+
+def _execute(study, runtime):
     definition = evidence.load(study)
     selected = {(entry["block"], entry["variant"]) for entry in report.rows(study, definition)
                 if entry["selected"]}
     for cell in definition["trials"]:
         if (cell["block"], cell["variant"]) in selected:
             continue
+        print(f"Starting {study.name} block {cell['block']} · {cell['variant']}", file=sys.stderr, flush=True)
         folder = trial.run_cell(study, definition, cell, runtime)
         outcome = evidence.inspect(folder, cell)
         print(f"{folder}: {outcome['status']} {outcome['reason']}", file=sys.stderr)
         if not outcome["eligible"]:
             return 1
-    return _show(study, "verify")
+        if definition["factor"] == "daily_strategy":
+            try:
+                usage_grafana.archive_attempt(folder)
+            except (OSError, ValueError, KeyError) as error:
+                print(f"Supplemental Grafana export unavailable: {error}", file=sys.stderr)
+    return 0
 
 
 def _show(study, command):
     definition, entries, pairs = report.describe(study)
     if command == "report":
-        print(report.report(study, definition, entries, pairs) / "comparison.md")
+        folder = report.report(study, definition, entries, pairs)
+        print(folder / "comparison.html")
     else:
         print(json.dumps({"study": study.name, "attempts": entries, "pairs": pairs}, indent=2))
     return int(command == "verify" and any("reason" in pair for pair in pairs))
@@ -86,11 +109,30 @@ def _show(study, command):
 
 def _dispatch(args, runtime):
     if args.command in ("plan", "run"):
-        text = args.spec.read_text()
+        from benchmarks.starrocks.experiments.user_daily_strategy import ID
+        if str(args.spec) == ID:
+            from .resolve import _StrictLoader
+            spec = yaml.load(args.config.read_text(), Loader=_StrictLoader) if args.config else {}
+            if not isinstance(spec, dict) or spec.get("experiment", ID) != ID:
+                raise ValueError("expected user-daily-strategy settings")
+            text = yaml.safe_dump({"experiment": ID, **spec}, sort_keys=False)
+        elif args.config:
+            raise ValueError("--config requires the user-daily-strategy experiment ID")
+        else:
+            text = args.spec.read_text()
         definition = resolve(text, args.blocks)
         if args.command == "plan":
             print(json.dumps(definition | {"required_profiles": capabilities.required(definition)}, indent=2))
             return 0
+        if definition["factor"] == "daily_strategy":
+            if evidence.study_path(args.study).exists():
+                raise ValueError(f"Study {args.study} already exists. Choose a new ID or resume it.")
+            try:
+                capabilities.proofs(definition)
+            except ValueError:
+                from benchmarks.starrocks.checks import qualify_daily
+                print("Checking dual-output Flink recovery in a disposable workspace…", file=sys.stderr)
+                qualify_daily(definition["configs"]["query_time"]["resources"])
         study = trial.reserve(args.study, text, definition)
         with _exclusive(study):
             return _run(study, runtime)

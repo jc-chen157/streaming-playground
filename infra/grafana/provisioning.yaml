@@ -5,6 +5,8 @@ providers:
     orgId: 1
     folder: Streaming Playground
     type: file
+    # Poll bind mounts on Docker Desktop where filesystem events may be missed.
+    updateIntervalSeconds: 15
     disableDeletion: true
     editable: true
     options:

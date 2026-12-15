@@ -1,0 +1,256 @@
+# Logical schema used by the generator, loaders and query runner.
+# One event reports one meter increment and its accompanying activity.
+# Feature groups below are for readability. Every field is flat on the wire.
+raw_event:
+  schema: usage-event-v1.avsc
+  record: dev.streamingplayground.usage.avro.UsageEventV1
+  core:
+    schemaVersion: int                  # default 1
+    eventId: string                     # immutable UUID
+    occurredAt: timestamp-millis        # event time
+    publishedAt: timestamp-millis       # visibility probe start
+    companyId: long
+    organizationId: long
+    userId: long
+    meterId: string                     # api_requests, storage_byte_seconds or egress_bytes
+    usageUnits: long                    # increment, never a cumulative reading
+  user_profile:                          # Fixed per (companyId, organizationId, userId)
+    userCreatedAt: timestamp-millis
+    signupRegion: string
+    signupChannel: string
+  # One event selects exactly one meter. Unused feature blocks stay at zero / false.
+  meters:
+    api_requests:          {unit: request, quantity: successful_calls}
+    storage_byte_seconds:  {unit: byte_second, quantity: storageObjectBytes * storageSampleSeconds}
+    egress_bytes:          {unit: byte, quantity: outbound_payload_bytes}
+  features:
+    retained:
+      api_requests:
+        boolean: [apiRead, apiWrite, apiList, apiDelete, apiCached, apiRetried, apiBatch, apiPaginated,
+          apiFiltered, apiSorted, apiCompressed, apiPremium, apiOverage, apiSigned, apiIdempotent,
+          apiAsync, apiExpanded]
+        long: [apiReadRequests, apiWriteRequests, apiListRequests, apiDeleteRequests, apiRequestBytes,
+          apiResponseBytes, apiProcessingMillis, apiCachedRequests, apiRetries, apiItemsRead,
+          apiItemsWritten, apiItemsDeleted, apiIncludedRequests, apiOverageRequests, apiBatchRequests,
+          apiPremiumRequests, apiResponseErrors]
+      storage_byte_seconds:
+        boolean: [storageStandard, storageInfrequent, storageArchive, storageReplicated,
+          storageEncrypted, storageVersioned, storageSnapshot, storageCompressed, storageShared,
+          storageRetentionLock, storageTemporary, storageMultipart, storagePrivate, storageTagged,
+          storageOverage, storageCustomerKey, storageBackup]
+        long: [storageStandardByteSeconds, storageInfrequentByteSeconds, storageArchiveByteSeconds,
+          storageIncludedByteSeconds, storageOverageByteSeconds, storageReplicatedByteSeconds,
+          storageEncryptedByteSeconds, storageVersionedByteSeconds, storageSnapshotByteSeconds,
+          storageCompressedByteSeconds, storageSharedByteSeconds, storageLockedByteSeconds,
+          storageTemporaryByteSeconds, storageMultipartByteSeconds, storageBackupByteSeconds,
+          storageObjectSeconds, storageReplicaByteSeconds]
+      egress_bytes:
+        boolean: [transferPublic, transferPrivate, transferCrossRegion, transferCached,
+          transferCompressed, transferEncrypted, transferRange, transferResumed, transferRetried,
+          transferStreaming, transferDownload, transferExport, transferSigned, transferOverage,
+          transferAccelerated, transferChunked]
+        long: [transferPublicBytes, transferPrivateBytes, transferCrossRegionBytes, transferCachedBytes,
+          transferOriginBytes, transferIncludedBytes, transferOverageBytes, transferDownloadBytes,
+          transferStreamingBytes, transferExportBytes, transferResumedBytes, transferRetryBytes,
+          transferEncryptedBytes, transferCompressedBytes, transferDurationMillis, transferSegments]
+    user_peaks:
+      int: [roundTripMs, queueDepth]
+    raw_only:
+      api_requests:
+        int: [apiStatusCode, apiVersion, apiPageSize, apiPageNumber, apiFilterCount, apiSortCount,
+          apiExpansionCount, apiRetryLimit, apiTimeoutMs, apiRateLimitPerMinute, apiCacheTtlSeconds,
+          apiCacheAgeSeconds, apiBatchSize, apiQuotaRemaining]
+      storage_byte_seconds:
+        int: [storageSampleSeconds, storageObjectBytes, storageOriginalBytes, storageReplicaCount,
+          storageVersionNumber, storageRetentionDays, storageRemainingDays, storageTagCount,
+          storagePartCount, storageShareCount, storageAgeDays, storageSnapshotAgeDays,
+          storageAccessAgeDays, storageBlockBytes, storageBackupCopies, storageKeyVersion]
+      egress_bytes:
+        int: [transferFileBytes, transferRangeStart, transferRangeEnd, transferProtocolVersion,
+          transferChunkBytes, transferParallelism, transferRetryLimit, transferRetryCount,
+          transferBandwidthLimitMbps, transferStatusCode, transferFirstByteMs, transferCacheAgeSeconds,
+          transferCacheTtlSeconds, transferSignedUrlExpirySeconds, transferBufferBytes,
+          transferResumeOffset, transferCompressionLevel, transferOriginalBytes]
+
+# All tables share 102 sums. Only user tables carry the signup profile and three peaks.
+# Each list gives the complete ordered key. Each table is a candidate
+# to benchmark independently or in a selected combination.
+pre_aggregates:
+  model: AGGREGATE_KEY
+  timezone: UTC
+  key_columns:
+    company_id:      {type: BIGINT, source: companyId}
+    organization_id: {type: BIGINT, source: organizationId}
+    user_id:         {type: BIGINT, source: userId}
+    meter_id:        {type: VARCHAR(64), source: meterId}
+    bucket_start:    {type: DATETIME, source: occurredAt, transform: floor_to_grain}
+  # Keep these in the physical key, never REPLACE them when late increments arrive.
+  user_dimensions:
+    user_created_at: {type: BIGINT, source: userCreatedAt}  # UTC epoch milliseconds
+    signup_region:   {type: VARCHAR(64), source: signupRegion}
+    signup_channel:  {type: VARCHAR(64), source: signupChannel}
+  # Windows include the start and exclude the end. Lifetime has no bucket.
+  # Start with usage_user_hourly. Compare other grains against that baseline.
+  tables:
+    usage_user_hourly:
+      grain: hourly
+      key: [company_id, organization_id, user_id, meter_id, bucket_start, user_created_at, signup_region, signup_channel]
+    usage_user_10m:
+      grain: 10m
+      key: [company_id, organization_id, user_id, meter_id, bucket_start, user_created_at, signup_region, signup_channel]
+    usage_user_daily:
+      grain: daily
+      key: [company_id, organization_id, user_id, meter_id, bucket_start, user_created_at, signup_region, signup_channel]
+    usage_user_lifetime:
+      grain: lifetime
+      key: [company_id, organization_id, user_id, meter_id, user_created_at, signup_region, signup_channel]
+    usage_organization_hourly:
+      grain: hourly
+      key: [company_id, organization_id, meter_id, bucket_start]
+    usage_organization_10m:
+      grain: 10m
+      key: [company_id, organization_id, meter_id, bucket_start]
+    usage_organization_daily:
+      grain: daily
+      key: [company_id, organization_id, meter_id, bucket_start]
+    usage_organization_lifetime:
+      grain: lifetime
+      key: [company_id, organization_id, meter_id]
+    usage_company_hourly:
+      grain: hourly
+      key: [company_id, meter_id, bucket_start]
+    usage_company_10m:
+      grain: 10m
+      key: [company_id, meter_id, bucket_start]
+    usage_company_daily:
+      grain: daily
+      key: [company_id, meter_id, bucket_start]
+    usage_company_lifetime:
+      grain: lifetime
+      key: [company_id, meter_id]
+
+# Each mapping is output column → raw input. Sum these increments across flushes and buckets.
+measures:
+  type: BIGINT
+  aggregate: SUM
+  base:
+    event_count: 1
+    usage_units: usageUnits
+  # Convert true to 1 and false to 0 before summing.
+  flag_counts:
+    # API requests
+    api_read_events: apiRead
+    api_write_events: apiWrite
+    api_list_events: apiList
+    api_delete_events: apiDelete
+    api_cached_events: apiCached
+    api_retried_events: apiRetried
+    api_batch_events: apiBatch
+    api_paginated_events: apiPaginated
+    api_filtered_events: apiFiltered
+    api_sorted_events: apiSorted
+    api_compressed_events: apiCompressed
+    api_premium_events: apiPremium
+    api_overage_events: apiOverage
+    api_signed_events: apiSigned
+    api_idempotent_events: apiIdempotent
+    api_async_events: apiAsync
+    api_expanded_events: apiExpanded
+    # Storage
+    storage_standard_events: storageStandard
+    storage_infrequent_events: storageInfrequent
+    storage_archive_events: storageArchive
+    storage_replicated_events: storageReplicated
+    storage_encrypted_events: storageEncrypted
+    storage_versioned_events: storageVersioned
+    storage_snapshot_events: storageSnapshot
+    storage_compressed_events: storageCompressed
+    storage_shared_events: storageShared
+    storage_retention_lock_events: storageRetentionLock
+    storage_temporary_events: storageTemporary
+    storage_multipart_events: storageMultipart
+    storage_private_events: storagePrivate
+    storage_tagged_events: storageTagged
+    storage_overage_events: storageOverage
+    storage_customer_key_events: storageCustomerKey
+    storage_backup_events: storageBackup
+    # Outbound transfer
+    transfer_public_events: transferPublic
+    transfer_private_events: transferPrivate
+    transfer_cross_region_events: transferCrossRegion
+    transfer_cached_events: transferCached
+    transfer_compressed_events: transferCompressed
+    transfer_encrypted_events: transferEncrypted
+    transfer_range_events: transferRange
+    transfer_resumed_events: transferResumed
+    transfer_retried_events: transferRetried
+    transfer_streaming_events: transferStreaming
+    transfer_download_events: transferDownload
+    transfer_export_events: transferExport
+    transfer_signed_events: transferSigned
+    transfer_overage_events: transferOverage
+    transfer_accelerated_events: transferAccelerated
+    transfer_chunked_events: transferChunked
+  counters:
+    # API requests
+    api_read_requests: apiReadRequests
+    api_write_requests: apiWriteRequests
+    api_list_requests: apiListRequests
+    api_delete_requests: apiDeleteRequests
+    api_request_bytes: apiRequestBytes
+    api_response_bytes: apiResponseBytes
+    api_processing_millis: apiProcessingMillis
+    api_cached_requests: apiCachedRequests
+    api_retries: apiRetries
+    api_items_read: apiItemsRead
+    api_items_written: apiItemsWritten
+    api_items_deleted: apiItemsDeleted
+    api_included_requests: apiIncludedRequests
+    api_overage_requests: apiOverageRequests
+    api_batch_requests: apiBatchRequests
+    api_premium_requests: apiPremiumRequests
+    api_response_errors: apiResponseErrors
+    # Storage
+    storage_standard_byte_seconds: storageStandardByteSeconds
+    storage_infrequent_byte_seconds: storageInfrequentByteSeconds
+    storage_archive_byte_seconds: storageArchiveByteSeconds
+    storage_included_byte_seconds: storageIncludedByteSeconds
+    storage_overage_byte_seconds: storageOverageByteSeconds
+    storage_replicated_byte_seconds: storageReplicatedByteSeconds
+    storage_encrypted_byte_seconds: storageEncryptedByteSeconds
+    storage_versioned_byte_seconds: storageVersionedByteSeconds
+    storage_snapshot_byte_seconds: storageSnapshotByteSeconds
+    storage_compressed_byte_seconds: storageCompressedByteSeconds
+    storage_shared_byte_seconds: storageSharedByteSeconds
+    storage_locked_byte_seconds: storageLockedByteSeconds
+    storage_temporary_byte_seconds: storageTemporaryByteSeconds
+    storage_multipart_byte_seconds: storageMultipartByteSeconds
+    storage_backup_byte_seconds: storageBackupByteSeconds
+    storage_object_seconds: storageObjectSeconds
+    storage_replica_byte_seconds: storageReplicaByteSeconds
+    # Outbound transfer
+    transfer_public_bytes: transferPublicBytes
+    transfer_private_bytes: transferPrivateBytes
+    transfer_cross_region_bytes: transferCrossRegionBytes
+    transfer_cached_bytes: transferCachedBytes
+    transfer_origin_bytes: transferOriginBytes
+    transfer_included_bytes: transferIncludedBytes
+    transfer_overage_bytes: transferOverageBytes
+    transfer_download_bytes: transferDownloadBytes
+    transfer_streaming_bytes: transferStreamingBytes
+    transfer_export_bytes: transferExportBytes
+    transfer_resumed_bytes: transferResumedBytes
+    transfer_retry_bytes: transferRetryBytes
+    transfer_encrypted_bytes: transferEncryptedBytes
+    transfer_compressed_bytes: transferCompressedBytes
+    transfer_duration_millis: transferDurationMillis
+    transfer_segments: transferSegments
+
+# Use MAX across raw events, partial flushes and coarser user time buckets.
+user_peaks:
+  type: BIGINT
+  aggregate: MAX
+  fields:
+    max_usage_units: usageUnits
+    max_round_trip_ms: roundTripMs
+    max_queue_depth: queueDepth

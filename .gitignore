@@ -1,6 +1,7 @@
 .env
 .idea/
 .vscode/
+/.bazelbsp/
 .DS_Store
 target/
 bin/

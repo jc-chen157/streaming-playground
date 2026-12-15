@@ -17,7 +17,7 @@ input:
   companies: 2
   organizations_per_company: 3
   users_per_organization: 20
-  meters: [api_requests]
+  meters: [api_requests, storage_byte_seconds, egress_bytes]
   partitions: 3
   distribution: uniform
   feature_density: 0.2

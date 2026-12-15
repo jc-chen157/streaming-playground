@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Usage generator · Streaming Playground</title>
+  <link rel="stylesheet" href="/generator.css">
+  <script src="/generator.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap mast">
+    <div class="identity">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+        <rect width="30" height="30" rx="8" fill="#bffa80"/>
+        <path d="M6 16v-3m4.5 9V8M15 25V5m4.5 15V10m4.5 6v-2" stroke="#152f28" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      Streaming Playground
+    </div>
+    <div id="connection"><i></i><span>Connecting</span></div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="title">
+    <h1>Usage generator</h1>
+    <div class="endpoint"><span>Kafka topic</span><code id="topic">—</code></div>
+  </div>
+  <p id="error" role="alert" hidden></p>
+  <div class="grid">
+    <form id="setup" class="panel">
+      <div class="heading">
+        <h2>Run settings</h2>
+        <button id="reset" type="reset" class="link">Reset</button>
+      </div>
+      <fieldset disabled>
+        <label>Usage type
+          <select name="meter" required>
+            <option value="mixed">All three meters</option>
+            <option value="api_requests">API requests · calls</option>
+            <option value="storage_byte_seconds">Storage · byte-seconds</option>
+            <option value="egress_bytes">Data transfer · outbound bytes</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label>Total events (max 10M)<input name="count" type="number" min="1" max="10000000" value="5000" required></label>
+          <label>Events / sec<input name="rate" type="number" min="1" max="10000" value="100" required></label>
+        </div>
+        <div class="pair">
+          <label>Traffic profile<select name="distribution">
+            <option value="UNIFORM">Uniform</option><option value="HOT">Hot company</option>
+          </select></label>
+          <label>Seed<input name="seed" type="number" min="0" max="2147483647" value="366" required></label>
+        </div>
+        <div class="triple">
+          <label>Companies<input name="companies" type="number" min="1" max="10000" value="2" required></label>
+          <label>Orgs / co.<input name="organizations" type="number" min="1" max="10000" value="3" required></label>
+          <label>Users / org<input name="users" type="number" min="1" max="1000000" value="20" required></label>
+        </div>
+        <label class="density" for="density">Optional feature density <output id="densityValue">20%</output>
+          <input name="density" id="density" type="range" min="0" max="100" value="20">
+        </label>
+      </fieldset>
+      <div class="actions">
+        <span id="estimate"></span>
+        <button type="submit" id="action" disabled><span id="label">Start generation</span></button>
+      </div>
+    </form>
+    <section class="panel monitor">
+      <div class="heading">
+        <div class="state"><h2>Run monitor</h2><span id="phase" role="status">Idle</span></div>
+        <time id="elapsed">00:00</time>
+      </div>
+      <div class="metrics">
+        <div>Acknowledged<strong id="ack">0</strong></div>
+        <div>In flight<strong id="pending">0</strong></div>
+        <div>Failed<strong id="failed">0</strong></div>
+      </div>
+      <div class="progress"><progress id="progress" value="0" max="1"></progress><span id="percent">0%</span></div>
+      <div class="plot-title"><h3>Throughput</h3><span><b id="speed">0</b> events/s</span></div>
+      <div class="plot">
+        <canvas id="chart" role="img" aria-label="Kafka acknowledgements per second"></canvas>
+        <span id="empty">Start a run to see throughput</span>
+      </div>
+      <div class="partition-heading"><h3>Partition activity</h3><span id="partition-count"></span></div>
+      <div id="partitions"></div>
+    </section>
+  </div>
+  <section class="panel feed">
+    <div class="heading">
+      <h2>Recent events</h2>
+      <button id="inspect" class="link" disabled>Inspect latest event ↗</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Sent · UTC</th><th>Event ID</th><th>Company</th><th>Org</th><th>User</th><th>Usage type</th><th>Quantity</th><th>Partition</th><th>Offset</th></tr></thead>
+        <tbody id="events"></tbody>
+      </table>
+    </div>
+    <div id="noEvents">Acknowledged events will appear here.</div>
+  </section>
+  <footer><span>UsageEventV1 · Avro</span><span>Kafka acknowledgements only · StarRocks visibility is checked separately</span></footer>
+</main>
+<dialog id="detail" aria-labelledby="detailTitle">
+  <div class="heading">
+    <h2 id="detailTitle">Latest acknowledged event</h2>
+    <form method="dialog"><button class="link">Close</button></form>
+  </div>
+  <p id="summary"></p>
+  <label><input type="checkbox" id="allFields"> Show all fields, including unused meters</label>
+  <pre id="payload"></pre>
+</dialog>
+</body>
+</html>

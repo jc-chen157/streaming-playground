@@ -1,0 +1,1215 @@
+<!doctype html>
+<html lang="en" data-theme="blueprint" data-mode="auto" data-style="80">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Answer me with HTML 0.4.7">
+<title>How StarRocks fits together</title>
+<style>
+html[data-theme="blueprint"], html[data-theme="blueprint"][data-mode="light"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --radius: 0px;
+  --shadow: none;
+  --bw: 1.5px;
+  --head-font: var(--font-sans);
+  --bg: #f6f6f3;
+  --paper: #ffffff;
+  --ink: #16181d;
+  --ink-2: #4b5260;
+  --ink-3: #8b929e;
+  --line: #1d2026;
+  --line-2: #d6dae1;
+  --fill: #f3f5f8;
+  --accent: #1d5fbf;
+  --accent-bg: #e4ecf8;
+  --ok: #1d5fbf;
+  --ok-bg: #e4ecf8;
+  --err: #c62828;
+  --err-bg: #fbeaea;
+  --warn: #a8620a;
+  --warn-bg: #fdf3e2;
+  --head-bg: #16181d;
+  --head-fg: #ffffff;
+}
+html[data-theme="blueprint"][data-mode="dark"] {
+  --bg: #081322;
+  --paper: #0d1c31;
+  --ink: #e6edf7;
+  --ink-2: #a9b8cc;
+  --ink-3: #6b7f99;
+  --line: #c9d6e8;
+  --line-2: #23385a;
+  --fill: #12253f;
+  --accent: #6ea8ff;
+  --accent-bg: #16305a;
+  --ok: #6ea8ff;
+  --ok-bg: #16305a;
+  --err: #ff7070;
+  --err-bg: #3b1620;
+  --warn: #f0b14a;
+  --warn-bg: #3a2a10;
+  --head-bg: #e6edf7;
+  --head-fg: #081322;
+}
+@media (prefers-color-scheme: dark) {
+html[data-theme="blueprint"][data-mode="auto"] {
+  --bg: #081322;
+  --paper: #0d1c31;
+  --ink: #e6edf7;
+  --ink-2: #a9b8cc;
+  --ink-3: #6b7f99;
+  --line: #c9d6e8;
+  --line-2: #23385a;
+  --fill: #12253f;
+  --accent: #6ea8ff;
+  --accent-bg: #16305a;
+  --ok: #6ea8ff;
+  --ok-bg: #16305a;
+  --err: #ff7070;
+  --err-bg: #3b1620;
+  --warn: #f0b14a;
+  --warn-bg: #3a2a10;
+  --head-bg: #e6edf7;
+  --head-fg: #081322;
+}
+}
+
+html[data-theme="shadcn"], html[data-theme="shadcn"][data-mode="light"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --radius: 8px;
+  --shadow: 0 1px 2px 0 rgba(0,0,0,0.05);
+  --bw: 1px;
+  --head-font: var(--font-sans);
+  --bg: #fafafa;
+  --paper: #ffffff;
+  --ink: #09090b;
+  --ink-2: #71717a;
+  --ink-3: #a1a1aa;
+  --line: #e4e4e7;
+  --line-2: #f0f0f2;
+  --fill: #f4f4f5;
+  --accent: #2563eb;
+  --accent-bg: #eff6ff;
+  --ok: #16a34a;
+  --ok-bg: #f0fdf4;
+  --err: #dc2626;
+  --err-bg: #fef2f2;
+  --warn: #d97706;
+  --warn-bg: #fffbeb;
+  --head-bg: #18181b;
+  --head-fg: #fafafa;
+}
+html[data-theme="shadcn"][data-mode="dark"] {
+  --bg: #09090b;
+  --paper: #121215;
+  --ink: #fafafa;
+  --ink-2: #a1a1aa;
+  --ink-3: #71717a;
+  --line: #27272a;
+  --line-2: #1c1c1f;
+  --fill: #18181b;
+  --accent: #60a5fa;
+  --accent-bg: #172554;
+  --ok: #4ade80;
+  --ok-bg: #052e16;
+  --err: #f87171;
+  --err-bg: #450a0a;
+  --warn: #fbbf24;
+  --warn-bg: #451a03;
+  --head-bg: #fafafa;
+  --head-fg: #18181b;
+}
+@media (prefers-color-scheme: dark) {
+html[data-theme="shadcn"][data-mode="auto"] {
+  --bg: #09090b;
+  --paper: #121215;
+  --ink: #fafafa;
+  --ink-2: #a1a1aa;
+  --ink-3: #71717a;
+  --line: #27272a;
+  --line-2: #1c1c1f;
+  --fill: #18181b;
+  --accent: #60a5fa;
+  --accent-bg: #172554;
+  --ok: #4ade80;
+  --ok-bg: #052e16;
+  --err: #f87171;
+  --err-bg: #450a0a;
+  --warn: #fbbf24;
+  --warn-bg: #451a03;
+  --head-bg: #fafafa;
+  --head-fg: #18181b;
+}
+}
+
+html[lang="ja"][data-theme][data-mode] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", "PingFang SC", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Answer me with HTML base — 只引用主题变量，禁止写死颜色（主题 token 见 themes/index.js）。例外：图（flow / sequence）的 var() fallback，取值等于 blueprint 浅色 token，由测试守住。 */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-sans); font-size: 14px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+code, pre, kbd { font-family: var(--font-mono); }
+
+/* ── 工具栏 ─────────────────────────────── */
+.am-toolbar {
+  position: fixed; top: 12px; right: 12px; z-index: 10; display: flex; gap: 6px;
+}
+.am-btn {
+  font: 12px/1 var(--font-sans); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line-2); border-radius: var(--radius); padding: 7px 10px; cursor: pointer;
+}
+.am-btn:hover { border-color: var(--ink-3); }
+.am-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── 页头 ───────────────────────────────── */
+.am-head { margin: 0 0 20px; padding-right: 260px; }
+.am-head h1 { margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -0.01em; }
+.am-sub { margin: 4px 0 0; color: var(--ink-2); }
+.am-head-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 12px; color: var(--ink-2); }
+.am-head-meta b { font-family: var(--font-mono); font-weight: 400; color: var(--ink-3); margin-right: 6px; }
+.am-intro { margin-top: 12px; max-width: 80ch; }
+
+/* ── sheet 图纸板 ────────────────────────── */
+.am-sheet { max-width: 1680px; margin: 0 auto; padding: 32px 28px 40px; }
+.am-frame { position: relative; }
+.am-grid {
+  display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 20px; align-items: start;
+}
+.am-ruler { display: none; }
+html[data-theme="blueprint"] .am-frame { border: 1px solid var(--line); padding: 30px; }
+html[data-theme="blueprint"] .am-frame::before {
+  content: ""; position: absolute; inset: 18px; border: 1px solid var(--line); pointer-events: none;
+}
+html[data-theme="blueprint"] .am-ruler {
+  display: flex; position: absolute; font: 10px/1 var(--font-mono); color: var(--ink-3);
+}
+.am-ruler span { flex: 1; display: flex; align-items: center; justify-content: center; }
+.am-ruler--top, .am-ruler--bottom { left: 18px; right: 18px; height: 18px; }
+.am-ruler--top { top: 0; }
+.am-ruler--bottom { bottom: 0; }
+.am-ruler--left, .am-ruler--right { top: 18px; bottom: 18px; width: 18px; flex-direction: column; }
+.am-ruler--left { left: 0; }
+.am-ruler--right { right: 0; }
+.am-ruler--top span + span, .am-ruler--bottom span + span { border-left: 1px solid var(--line); }
+.am-ruler--left span + span, .am-ruler--right span + span { border-top: 1px solid var(--line); }
+
+/* ── 面板 ───────────────────────────────── */
+.am-panel {
+  background: var(--paper); border: var(--bw) solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); min-width: 0; overflow: hidden;
+}
+.am-panel-head {
+  display: flex; align-items: stretch; gap: 0; border-bottom: var(--bw) solid var(--line); min-height: 34px;
+}
+.am-panel-id {
+  display: flex; align-items: center; justify-content: center; min-width: 34px; padding: 0 8px;
+  background: var(--head-bg); color: var(--head-fg); font-weight: 600; font-size: 14px;
+}
+html[data-theme="shadcn"] .am-panel-id { border-radius: 6px; min-width: 24px; height: 24px; margin: 9px 0 9px 14px; font-size: 12px; }
+html[data-theme="shadcn"] .am-panel-head { border-bottom-width: 1px; }
+.am-panel-head h2 { margin: 0; padding: 7px 12px; font-size: 15px; font-weight: 600; flex: 1; display: flex; align-items: center; }
+.am-panel-meta { align-self: center; padding: 0 12px; font: 11px/1.3 var(--font-mono); color: var(--ink-2); text-align: right; }
+.am-panel-body { padding: 14px 16px 16px; }
+.am-panel-body > * + * { margin-top: 12px; }
+
+/* ── Markdown 正文 ───────────────────────── */
+.am-md > :first-child { margin-top: 0; }
+.am-md > :last-child { margin-bottom: 0; }
+.am-md p { margin: 0 0 8px; }
+.am-md ul, .am-md ol { margin: 0 0 8px; padding-left: 20px; }
+.am-md li + li { margin-top: 3px; }
+.am-md h3, .am-md h4 { margin: 14px 0 6px; font-size: 13px; }
+.am-md a { color: var(--accent); }
+.am-md blockquote { margin: 0 0 8px; padding: 2px 12px; border-left: 3px solid var(--line-2); color: var(--ink-2); }
+.am-md :not(pre) > code { font-size: 0.9em; background: var(--fill); padding: 1px 5px; border-radius: 4px; }
+.am-md hr { border: 0; border-top: 1px solid var(--line-2); margin: 12px 0; }
+.am-md table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.am-md th {
+  text-align: left; font: 11px/1.3 var(--font-mono); color: var(--ink-2); font-weight: 400;
+  padding: 6px 10px; border-bottom: 1px solid var(--line-2);
+}
+/* th 的 text-align: left 会压过 Markdown 对齐语法生成的 align 属性，右对齐和居中列要显式还原。 */
+.am-md th[align="right"] { text-align: right; }
+.am-md th[align="center"] { text-align: center; }
+.am-md td { padding: 7px 10px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+.am-md tbody tr:nth-child(even) td { background: var(--fill); }
+.am-table-wrap { overflow-x: auto; }
+.am-code {
+  margin: 0; padding: 12px 14px; background: var(--fill); border: 1px solid var(--line-2);
+  border-radius: var(--radius); overflow-x: auto; font-size: 12.5px; line-height: 1.5;
+}
+
+/* ── 状态徽章 ok / no / warn ──────────────── */
+.am-status { white-space: nowrap; font-weight: 500; }
+.am-status--ok { color: var(--ok); }
+.am-status--no { color: var(--err); }
+.am-status--warn { color: var(--warn); }
+.am-status-icon { display: inline-block; width: 1.1em; font-weight: 700; }
+
+/* ── callout ─────────────────────────────── */
+.am-callout {
+  border: 1px solid var(--line-2); border-left: 3px solid var(--accent); background: var(--accent-bg);
+  padding: 10px 14px; border-radius: var(--radius);
+}
+.am-callout--ok { border-left-color: var(--ok); background: var(--ok-bg); }
+.am-callout--warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.am-callout--err { border-left-color: var(--err); background: var(--err-bg); }
+.am-callout-title { font-weight: 600; margin-bottom: 4px; }
+
+/* ── kv 标题栏格 ─────────────────────────── */
+.am-kv {
+  display: grid; grid-template-columns: repeat(var(--kv-cols, 2), minmax(0, 1fr)); margin: 0;
+  border-top: var(--bw) solid var(--line); border-left: var(--bw) solid var(--line);
+}
+.am-kv-cell { border-right: var(--bw) solid var(--line); border-bottom: var(--bw) solid var(--line); padding: 6px 10px 8px; min-width: 0; }
+.am-kv-cell--wide { grid-column: 1 / -1; }
+.am-kv dt { font: 11px/1.4 var(--font-mono); color: var(--ink-2); }
+.am-kv dd { margin: 2px 0 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.am-kv-cell--wide dd { font-size: 17px; font-weight: 600; }
+html[data-theme="shadcn"] .am-kv { border-color: var(--line); border-radius: var(--radius); overflow: hidden; }
+
+/* ── timeline ────────────────────────────── */
+.am-timeline { list-style: none; margin: 0; padding: 0; }
+.am-timeline--h { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); padding-top: 4px; }
+.am-timeline--h li { position: relative; text-align: center; padding: 0 6px; }
+.am-timeline--h li::before {
+  content: ""; position: absolute; top: 31px; left: 0; right: 0; border-top: var(--bw) solid var(--line);
+}
+.am-timeline--h li:first-child::before { left: 50%; }
+.am-timeline--h li:last-child::before { right: 50%; }
+.am-tl-when { display: block; font-size: 15px; font-weight: 500; height: 24px; }
+.am-tl-dot {
+  position: relative; display: block; width: 11px; height: 11px; margin: 2px auto 8px;
+  border: var(--bw) solid var(--line); border-radius: 50%; background: var(--paper);
+}
+.am-tl-item--hi .am-tl-dot { background: var(--accent); border-color: var(--accent); }
+.am-tl-title { display: block; font-size: 12.5px; font-weight: 500; }
+.am-tl-text { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+.am-timeline--v li { position: relative; padding: 0 0 14px 22px; }
+.am-timeline--v li::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: -6px; border-left: var(--bw) solid var(--line-2); }
+.am-timeline--v li:last-child::before { display: none; }
+.am-timeline--v .am-tl-dot { position: absolute; left: 0; top: 4px; margin: 0; }
+.am-timeline--v .am-tl-when { display: inline; height: auto; font: 12px var(--font-mono); color: var(--ink-2); margin-right: 8px; }
+.am-timeline--v .am-tl-title { display: inline; font-size: 14px; }
+.am-timeline--v .am-tl-text { margin-top: 2px; }
+
+/* ── annot 句子标注 ──────────────────────── */
+.am-annot + .am-annot { border-top: 1px solid var(--line-2); padding-top: 12px; }
+.am-annot-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.am-annot-meta { font: 11px var(--font-mono); font-weight: 400; color: var(--ink-2); }
+.am-annot-scroll { overflow-x: auto; }
+.am-annot-line {
+  position: relative; display: inline-block; white-space: pre; font: 14px/1.6 var(--font-mono);
+  padding-bottom: calc(var(--rows, 0) * 17px + 14px);
+}
+.am-annot-line--wrap { display: block; white-space: normal; padding-bottom: 10px; }
+.am-annot-line--wrap .am-seg { white-space: nowrap; }
+.am-seg { position: relative; }
+.am-seg::after {
+  content: ""; position: absolute; left: 1px; right: 1px; top: calc(100% + 1px); height: 5px;
+  border: 1px solid var(--accent); border-top: 0;
+}
+.am-seg-n {
+  position: absolute; left: 0; top: calc(100% + 8px + var(--row, 0) * 17px);
+  font: 11px/16px var(--font-sans); color: var(--accent); white-space: nowrap;
+}
+.am-seg--err { color: var(--err); }
+.am-seg--err::after { border-color: var(--err); }
+.am-seg--err .am-seg-n { color: var(--err); }
+.am-annot-caption { font-size: 12px; color: var(--ink-2); }
+
+/* ── limits 限值条 ───────────────────────── */
+.am-lim + .am-lim { margin-top: 14px; }
+.am-lim-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 4px; }
+.am-lim-val { font: 12px var(--font-mono); color: var(--accent); white-space: nowrap; }
+.am-lim-track { position: relative; height: 12px; border: 1px solid var(--line-2); background: var(--fill); border-radius: calc(var(--radius) / 2); }
+.am-lim-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-bg); border-right: 1px solid var(--accent); }
+.am-lim-mark { position: absolute; top: -4px; bottom: -4px; border-left: 2px solid var(--accent); }
+.am-lim.is-over .am-lim-fill { background: var(--err-bg); border-right-color: var(--err); }
+.am-lim.is-over .am-lim-val { color: var(--err); }
+.am-lim-ticks { position: relative; height: 16px; font: 10px/16px var(--font-mono); color: var(--ink-3); }
+.am-lim-ticks span { position: absolute; transform: translateX(-50%); }
+.am-lim-ticks span:first-child { transform: none; }
+.am-lim-note { font-size: 11px; color: var(--ink-2); margin-left: 6px; }
+
+/* ── tree 结构树 ─────────────────────────── */
+.am-tree { font-size: 13px; }
+.am-tree-root { display: flex; justify-content: center; position: relative; padding-bottom: 18px; }
+.am-tree-root::after { content: ""; position: absolute; bottom: 0; left: 50%; height: 18px; border-left: var(--bw) solid var(--line); }
+.am-tree-root--solo { padding-bottom: 12px; }
+.am-tree-root--solo::after { display: none; }
+.am-tree-box {
+  border: var(--bw) solid var(--line); background: var(--paper); padding: 6px 14px; text-align: center;
+  border-radius: var(--radius); font-weight: 600;
+}
+.am-tree-box small { display: block; font-weight: 400; color: var(--ink-2); font-size: 12px; }
+.am-tree-box--root { background: var(--accent-bg); font-size: 15px; padding: 8px 28px; }
+.am-tree-cols { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); }
+.am-tree-col { position: relative; padding: 18px 8px 0; min-width: 0; }
+.am-tree-col::before { content: ""; position: absolute; top: 0; left: 0; right: 0; border-top: var(--bw) solid var(--line); }
+.am-tree-col:first-child::before { left: 50%; }
+.am-tree-col:last-child::before { right: 50%; }
+.am-tree-col::after { content: ""; position: absolute; top: 0; left: 50%; height: 18px; border-left: var(--bw) solid var(--line); }
+.am-tree-list, .am-tree-list ul { list-style: none; margin: 0; padding: 0; }
+.am-tree-col > .am-tree-list { margin: 8px 0 0 14px; }
+.am-tree-list ul { margin-left: 16px; }
+.am-tree-list li { position: relative; padding: 3px 0 3px 18px; }
+.am-tree-list li::before { content: ""; position: absolute; left: 0; top: 0.95em; width: 12px; border-top: 1px solid var(--ink-3); }
+.am-tree-list li::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--ink-3); }
+.am-tree-list li:last-child::after { bottom: auto; height: 0.95em; }
+.am-tree-tag { font: 11px var(--font-mono); color: var(--ink-3); margin-right: 4px; }
+.am-tree code { font: 12px var(--font-mono); }
+.am-tree-sub { display: block; font-size: 11.5px; color: var(--ink-2); }
+.am-tree-hi > .am-tree-label { color: var(--accent); font-weight: 600; }
+
+/* ── 图（flow / sequence）───────────────── */
+.am-diagram { margin: 0; overflow-x: auto; text-align: center; }
+/* 嵌入预览可能丢失 html[data-theme]；fallback 保持图可读，已定义的主题变量仍优先。 */
+.am-diagram svg { max-width: 100%; height: auto; font-family: var(--font-sans, sans-serif); }
+.am-diagram text { fill: var(--ink, #16181d); font-size: 13px; }
+.am-node-shape { fill: var(--paper, #ffffff); stroke: var(--line, #1d2026); stroke-width: var(--bw, 1.5px); }
+.am-node--hi .am-node-shape { fill: var(--accent-bg, #e4ecf8); stroke: var(--accent, #1d5fbf); }
+.am-node--hi text { fill: var(--accent, #1d5fbf); font-weight: 600; }
+.am-edge { fill: none; stroke: var(--ink-2, #4b5260); stroke-width: 1.3; }
+.am-edge--dashed { stroke-dasharray: 5 4; }
+.am-arrow { fill: var(--ink-2, #4b5260); }
+.am-edge-label rect { fill: var(--paper, #ffffff); }
+.am-diagram .am-edge-label text { fill: var(--accent, #1d5fbf); font-size: 11.5px; }
+.am-cluster { fill: var(--fill, #f3f5f8); stroke: var(--line-2, #d6dae1); stroke-width: 1; stroke-dasharray: 4 3; }
+.am-diagram .am-cluster-label { fill: var(--ink-2, #4b5260); font: 11px var(--font-mono, monospace); }
+.am-lifeline { stroke: var(--ink-3, #8b929e); stroke-width: 1; stroke-dasharray: 4 4; }
+.am-actor { fill: var(--paper, #ffffff); stroke: var(--line, #1d2026); stroke-width: var(--bw, 1.5px); }
+.am-note { fill: var(--warn-bg, #fdf3e2); stroke: var(--warn, #a8620a); stroke-width: 1; }
+.am-diagram .am-step { fill: var(--ink-3, #8b929e); font: 10px var(--font-mono, monospace); }
+
+/* ── doc 线性讲解 ────────────────────────── */
+.am-doc { max-width: 1120px; margin: 0 auto; padding: 40px 28px 64px; }
+.am-doc-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
+.am-doc-layout--notoc { grid-template-columns: minmax(0, 1fr); max-width: 860px; }
+.am-toc { position: sticky; top: 24px; font-size: 13px; }
+.am-toc a { display: block; color: var(--ink-2); text-decoration: none; padding: 4px 0 4px 10px; border-left: 2px solid var(--line-2); }
+.am-toc a:hover { color: var(--ink); border-left-color: var(--accent); }
+.am-doc-body > .am-panel + .am-panel { margin-top: 20px; }
+
+/* ── 响应式与打印 ─────────────────────────── */
+@media (max-width: 1100px) {
+  .am-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .am-grid > .am-panel { grid-column: auto !important; }
+  .am-grid > .am-panel.am-span-wide { grid-column: 1 / -1 !important; }
+}
+@media (max-width: 760px) {
+  .am-sheet, .am-doc { padding: 56px 12px 24px; }
+  .am-head { padding-right: 0; }
+  .am-grid { grid-template-columns: minmax(0, 1fr); }
+  .am-grid > .am-panel.am-span-wide { grid-column: auto !important; }
+  html[data-theme="blueprint"] .am-frame { padding: 0; border: 0; }
+  html[data-theme="blueprint"] .am-frame::before, html[data-theme="blueprint"] .am-ruler { display: none; }
+  .am-doc-layout { grid-template-columns: minmax(0, 1fr); }
+  .am-toc { position: static; }
+  .am-timeline--h { grid-template-columns: minmax(0, 1fr); }
+  .am-tree-cols { grid-template-columns: minmax(0, 1fr); }
+  /* 表格和图不再被挤小：超出屏幕时由外层横向滚动。 */
+  .am-md th, .am-md td { min-width: 6em; }
+  .am-diagram svg { max-width: none; }
+}
+.am-colophon { text-align: center; padding: 0 0 28px; font: 11px var(--font-mono); color: var(--ink-3); }
+
+@media print {
+  .am-toolbar { display: none; }
+  body { background: var(--paper); }
+  .am-panel { break-inside: avoid; box-shadow: none; }
+}
+.am-panel--bare { border: 0; background: transparent; box-shadow: none; }
+.am-panel--bare > .am-panel-body { padding: 0; }
+.am-panel--bare .am-kv { background: var(--paper); }
+
+
+/* GitHub / GitHub Dark — highlight.js 11.12.0 (BSD-3-Clause). */
+html[data-mode] .am-code, html[data-mode] .am-code .hljs {
+  color: #24292e;
+  background: #ffffff
+}html[data-mode] .am-code .hljs-doctag,
+html[data-mode] .am-code .hljs-keyword,
+html[data-mode] .am-code .hljs-meta .hljs-keyword,
+html[data-mode] .am-code .hljs-template-tag,
+html[data-mode] .am-code .hljs-template-variable,
+html[data-mode] .am-code .hljs-type,
+html[data-mode] .am-code .hljs-variable.language_ {
+  /* prettylights-syntax-keyword */
+  color: #d73a49
+}html[data-mode] .am-code .hljs-title,
+html[data-mode] .am-code .hljs-title.class_,
+html[data-mode] .am-code .hljs-title.class_.inherited__,
+html[data-mode] .am-code .hljs-title.function_ {
+  /* prettylights-syntax-entity */
+  color: #6f42c1
+}html[data-mode] .am-code .hljs-attr,
+html[data-mode] .am-code .hljs-attribute,
+html[data-mode] .am-code .hljs-literal,
+html[data-mode] .am-code .hljs-meta,
+html[data-mode] .am-code .hljs-number,
+html[data-mode] .am-code .hljs-operator,
+html[data-mode] .am-code .hljs-variable,
+html[data-mode] .am-code .hljs-selector-attr,
+html[data-mode] .am-code .hljs-selector-class,
+html[data-mode] .am-code .hljs-selector-id {
+  /* prettylights-syntax-constant */
+  color: #005cc5
+}html[data-mode] .am-code .hljs-regexp,
+html[data-mode] .am-code .hljs-string,
+html[data-mode] .am-code .hljs-meta .hljs-string {
+  /* prettylights-syntax-string */
+  color: #032f62
+}html[data-mode] .am-code .hljs-built_in,
+html[data-mode] .am-code .hljs-symbol {
+  /* prettylights-syntax-variable */
+  color: #e36209
+}html[data-mode] .am-code .hljs-comment,
+html[data-mode] .am-code .hljs-code,
+html[data-mode] .am-code .hljs-formula {
+  /* prettylights-syntax-comment */
+  color: #6a737d
+}html[data-mode] .am-code .hljs-name,
+html[data-mode] .am-code .hljs-quote,
+html[data-mode] .am-code .hljs-selector-tag,
+html[data-mode] .am-code .hljs-selector-pseudo {
+  /* prettylights-syntax-entity-tag */
+  color: #22863a
+}html[data-mode] .am-code .hljs-subst {
+  /* prettylights-syntax-storage-modifier-import */
+  color: #24292e
+}html[data-mode] .am-code .hljs-section {
+  /* prettylights-syntax-markup-heading */
+  color: #005cc5;
+  font-weight: bold
+}html[data-mode] .am-code .hljs-bullet {
+  /* prettylights-syntax-markup-list */
+  color: #735c0f
+}html[data-mode] .am-code .hljs-emphasis {
+  /* prettylights-syntax-markup-italic */
+  color: #24292e;
+  font-style: italic
+}html[data-mode] .am-code .hljs-strong {
+  /* prettylights-syntax-markup-bold */
+  color: #24292e;
+  font-weight: bold
+}html[data-mode] .am-code .hljs-addition {
+  /* prettylights-syntax-markup-inserted */
+  color: #22863a;
+  background-color: #f0fff4
+}html[data-mode] .am-code .hljs-deletion {
+  /* prettylights-syntax-markup-deleted */
+  color: #b31d28;
+  background-color: #ffeef0
+}html[data-mode] .am-code .hljs-char.escape_,
+html[data-mode] .am-code .hljs-link,
+html[data-mode] .am-code .hljs-params,
+html[data-mode] .am-code .hljs-property,
+html[data-mode] .am-code .hljs-punctuation,
+html[data-mode] .am-code .hljs-tag {
+  /* purposely ignored */
+
+}
+html[data-mode="dark"] .am-code, html[data-mode="dark"] .am-code .hljs {
+  color: #c9d1d9;
+  background: #0d1117
+}html[data-mode="dark"] .am-code .hljs-doctag,
+html[data-mode="dark"] .am-code .hljs-keyword,
+html[data-mode="dark"] .am-code .hljs-meta .hljs-keyword,
+html[data-mode="dark"] .am-code .hljs-template-tag,
+html[data-mode="dark"] .am-code .hljs-template-variable,
+html[data-mode="dark"] .am-code .hljs-type,
+html[data-mode="dark"] .am-code .hljs-variable.language_ {
+  /* prettylights-syntax-keyword */
+  color: #ff7b72
+}html[data-mode="dark"] .am-code .hljs-title,
+html[data-mode="dark"] .am-code .hljs-title.class_,
+html[data-mode="dark"] .am-code .hljs-title.class_.inherited__,
+html[data-mode="dark"] .am-code .hljs-title.function_ {
+  /* prettylights-syntax-entity */
+  color: #d2a8ff
+}html[data-mode="dark"] .am-code .hljs-attr,
+html[data-mode="dark"] .am-code .hljs-attribute,
+html[data-mode="dark"] .am-code .hljs-literal,
+html[data-mode="dark"] .am-code .hljs-meta,
+html[data-mode="dark"] .am-code .hljs-number,
+html[data-mode="dark"] .am-code .hljs-operator,
+html[data-mode="dark"] .am-code .hljs-variable,
+html[data-mode="dark"] .am-code .hljs-selector-attr,
+html[data-mode="dark"] .am-code .hljs-selector-class,
+html[data-mode="dark"] .am-code .hljs-selector-id {
+  /* prettylights-syntax-constant */
+  color: #79c0ff
+}html[data-mode="dark"] .am-code .hljs-regexp,
+html[data-mode="dark"] .am-code .hljs-string,
+html[data-mode="dark"] .am-code .hljs-meta .hljs-string {
+  /* prettylights-syntax-string */
+  color: #a5d6ff
+}html[data-mode="dark"] .am-code .hljs-built_in,
+html[data-mode="dark"] .am-code .hljs-symbol {
+  /* prettylights-syntax-variable */
+  color: #ffa657
+}html[data-mode="dark"] .am-code .hljs-comment,
+html[data-mode="dark"] .am-code .hljs-code,
+html[data-mode="dark"] .am-code .hljs-formula {
+  /* prettylights-syntax-comment */
+  color: #8b949e
+}html[data-mode="dark"] .am-code .hljs-name,
+html[data-mode="dark"] .am-code .hljs-quote,
+html[data-mode="dark"] .am-code .hljs-selector-tag,
+html[data-mode="dark"] .am-code .hljs-selector-pseudo {
+  /* prettylights-syntax-entity-tag */
+  color: #7ee787
+}html[data-mode="dark"] .am-code .hljs-subst {
+  /* prettylights-syntax-storage-modifier-import */
+  color: #c9d1d9
+}html[data-mode="dark"] .am-code .hljs-section {
+  /* prettylights-syntax-markup-heading */
+  color: #1f6feb;
+  font-weight: bold
+}html[data-mode="dark"] .am-code .hljs-bullet {
+  /* prettylights-syntax-markup-list */
+  color: #f2cc60
+}html[data-mode="dark"] .am-code .hljs-emphasis {
+  /* prettylights-syntax-markup-italic */
+  color: #c9d1d9;
+  font-style: italic
+}html[data-mode="dark"] .am-code .hljs-strong {
+  /* prettylights-syntax-markup-bold */
+  color: #c9d1d9;
+  font-weight: bold
+}html[data-mode="dark"] .am-code .hljs-addition {
+  /* prettylights-syntax-markup-inserted */
+  color: #aff5b4;
+  background-color: #033a16
+}html[data-mode="dark"] .am-code .hljs-deletion {
+  /* prettylights-syntax-markup-deleted */
+  color: #ffdcd7;
+  background-color: #67060c
+}html[data-mode="dark"] .am-code .hljs-char.escape_,
+html[data-mode="dark"] .am-code .hljs-link,
+html[data-mode="dark"] .am-code .hljs-params,
+html[data-mode="dark"] .am-code .hljs-property,
+html[data-mode="dark"] .am-code .hljs-punctuation,
+html[data-mode="dark"] .am-code .hljs-tag {
+  /* purposely ignored */
+
+}
+@media (prefers-color-scheme: dark) {
+html[data-mode="auto"] .am-code, html[data-mode="auto"] .am-code .hljs {
+  color: #c9d1d9;
+  background: #0d1117
+}html[data-mode="auto"] .am-code .hljs-doctag,
+html[data-mode="auto"] .am-code .hljs-keyword,
+html[data-mode="auto"] .am-code .hljs-meta .hljs-keyword,
+html[data-mode="auto"] .am-code .hljs-template-tag,
+html[data-mode="auto"] .am-code .hljs-template-variable,
+html[data-mode="auto"] .am-code .hljs-type,
+html[data-mode="auto"] .am-code .hljs-variable.language_ {
+  /* prettylights-syntax-keyword */
+  color: #ff7b72
+}html[data-mode="auto"] .am-code .hljs-title,
+html[data-mode="auto"] .am-code .hljs-title.class_,
+html[data-mode="auto"] .am-code .hljs-title.class_.inherited__,
+html[data-mode="auto"] .am-code .hljs-title.function_ {
+  /* prettylights-syntax-entity */
+  color: #d2a8ff
+}html[data-mode="auto"] .am-code .hljs-attr,
+html[data-mode="auto"] .am-code .hljs-attribute,
+html[data-mode="auto"] .am-code .hljs-literal,
+html[data-mode="auto"] .am-code .hljs-meta,
+html[data-mode="auto"] .am-code .hljs-number,
+html[data-mode="auto"] .am-code .hljs-operator,
+html[data-mode="auto"] .am-code .hljs-variable,
+html[data-mode="auto"] .am-code .hljs-selector-attr,
+html[data-mode="auto"] .am-code .hljs-selector-class,
+html[data-mode="auto"] .am-code .hljs-selector-id {
+  /* prettylights-syntax-constant */
+  color: #79c0ff
+}html[data-mode="auto"] .am-code .hljs-regexp,
+html[data-mode="auto"] .am-code .hljs-string,
+html[data-mode="auto"] .am-code .hljs-meta .hljs-string {
+  /* prettylights-syntax-string */
+  color: #a5d6ff
+}html[data-mode="auto"] .am-code .hljs-built_in,
+html[data-mode="auto"] .am-code .hljs-symbol {
+  /* prettylights-syntax-variable */
+  color: #ffa657
+}html[data-mode="auto"] .am-code .hljs-comment,
+html[data-mode="auto"] .am-code .hljs-code,
+html[data-mode="auto"] .am-code .hljs-formula {
+  /* prettylights-syntax-comment */
+  color: #8b949e
+}html[data-mode="auto"] .am-code .hljs-name,
+html[data-mode="auto"] .am-code .hljs-quote,
+html[data-mode="auto"] .am-code .hljs-selector-tag,
+html[data-mode="auto"] .am-code .hljs-selector-pseudo {
+  /* prettylights-syntax-entity-tag */
+  color: #7ee787
+}html[data-mode="auto"] .am-code .hljs-subst {
+  /* prettylights-syntax-storage-modifier-import */
+  color: #c9d1d9
+}html[data-mode="auto"] .am-code .hljs-section {
+  /* prettylights-syntax-markup-heading */
+  color: #1f6feb;
+  font-weight: bold
+}html[data-mode="auto"] .am-code .hljs-bullet {
+  /* prettylights-syntax-markup-list */
+  color: #f2cc60
+}html[data-mode="auto"] .am-code .hljs-emphasis {
+  /* prettylights-syntax-markup-italic */
+  color: #c9d1d9;
+  font-style: italic
+}html[data-mode="auto"] .am-code .hljs-strong {
+  /* prettylights-syntax-markup-bold */
+  color: #c9d1d9;
+  font-weight: bold
+}html[data-mode="auto"] .am-code .hljs-addition {
+  /* prettylights-syntax-markup-inserted */
+  color: #aff5b4;
+  background-color: #033a16
+}html[data-mode="auto"] .am-code .hljs-deletion {
+  /* prettylights-syntax-markup-deleted */
+  color: #ffdcd7;
+  background-color: #67060c
+}html[data-mode="auto"] .am-code .hljs-char.escape_,
+html[data-mode="auto"] .am-code .hljs-link,
+html[data-mode="auto"] .am-code .hljs-params,
+html[data-mode="auto"] .am-code .hljs-property,
+html[data-mode="auto"] .am-code .hljs-punctuation,
+html[data-mode="auto"] .am-code .hljs-tag {
+  /* purposely ignored */
+
+}
+}
+.am-code code.hljs { display: block; padding: 0; background: transparent; }
+@media print {
+html[data-mode][data-theme] .am-code, html[data-mode][data-theme] .am-code .hljs {
+  color: #24292e;
+  background: #ffffff
+}html[data-mode][data-theme] .am-code .hljs-doctag,
+html[data-mode][data-theme] .am-code .hljs-keyword,
+html[data-mode][data-theme] .am-code .hljs-meta .hljs-keyword,
+html[data-mode][data-theme] .am-code .hljs-template-tag,
+html[data-mode][data-theme] .am-code .hljs-template-variable,
+html[data-mode][data-theme] .am-code .hljs-type,
+html[data-mode][data-theme] .am-code .hljs-variable.language_ {
+  /* prettylights-syntax-keyword */
+  color: #d73a49
+}html[data-mode][data-theme] .am-code .hljs-title,
+html[data-mode][data-theme] .am-code .hljs-title.class_,
+html[data-mode][data-theme] .am-code .hljs-title.class_.inherited__,
+html[data-mode][data-theme] .am-code .hljs-title.function_ {
+  /* prettylights-syntax-entity */
+  color: #6f42c1
+}html[data-mode][data-theme] .am-code .hljs-attr,
+html[data-mode][data-theme] .am-code .hljs-attribute,
+html[data-mode][data-theme] .am-code .hljs-literal,
+html[data-mode][data-theme] .am-code .hljs-meta,
+html[data-mode][data-theme] .am-code .hljs-number,
+html[data-mode][data-theme] .am-code .hljs-operator,
+html[data-mode][data-theme] .am-code .hljs-variable,
+html[data-mode][data-theme] .am-code .hljs-selector-attr,
+html[data-mode][data-theme] .am-code .hljs-selector-class,
+html[data-mode][data-theme] .am-code .hljs-selector-id {
+  /* prettylights-syntax-constant */
+  color: #005cc5
+}html[data-mode][data-theme] .am-code .hljs-regexp,
+html[data-mode][data-theme] .am-code .hljs-string,
+html[data-mode][data-theme] .am-code .hljs-meta .hljs-string {
+  /* prettylights-syntax-string */
+  color: #032f62
+}html[data-mode][data-theme] .am-code .hljs-built_in,
+html[data-mode][data-theme] .am-code .hljs-symbol {
+  /* prettylights-syntax-variable */
+  color: #e36209
+}html[data-mode][data-theme] .am-code .hljs-comment,
+html[data-mode][data-theme] .am-code .hljs-code,
+html[data-mode][data-theme] .am-code .hljs-formula {
+  /* prettylights-syntax-comment */
+  color: #6a737d
+}html[data-mode][data-theme] .am-code .hljs-name,
+html[data-mode][data-theme] .am-code .hljs-quote,
+html[data-mode][data-theme] .am-code .hljs-selector-tag,
+html[data-mode][data-theme] .am-code .hljs-selector-pseudo {
+  /* prettylights-syntax-entity-tag */
+  color: #22863a
+}html[data-mode][data-theme] .am-code .hljs-subst {
+  /* prettylights-syntax-storage-modifier-import */
+  color: #24292e
+}html[data-mode][data-theme] .am-code .hljs-section {
+  /* prettylights-syntax-markup-heading */
+  color: #005cc5;
+  font-weight: bold
+}html[data-mode][data-theme] .am-code .hljs-bullet {
+  /* prettylights-syntax-markup-list */
+  color: #735c0f
+}html[data-mode][data-theme] .am-code .hljs-emphasis {
+  /* prettylights-syntax-markup-italic */
+  color: #24292e;
+  font-style: italic
+}html[data-mode][data-theme] .am-code .hljs-strong {
+  /* prettylights-syntax-markup-bold */
+  color: #24292e;
+  font-weight: bold
+}html[data-mode][data-theme] .am-code .hljs-addition {
+  /* prettylights-syntax-markup-inserted */
+  color: #22863a;
+  background-color: #f0fff4
+}html[data-mode][data-theme] .am-code .hljs-deletion {
+  /* prettylights-syntax-markup-deleted */
+  color: #b31d28;
+  background-color: #ffeef0
+}html[data-mode][data-theme] .am-code .hljs-char.escape_,
+html[data-mode][data-theme] .am-code .hljs-link,
+html[data-mode][data-theme] .am-code .hljs-params,
+html[data-mode][data-theme] .am-code .hljs-property,
+html[data-mode][data-theme] .am-code .hljs-punctuation,
+html[data-mode][data-theme] .am-code .hljs-tag {
+  /* purposely ignored */
+
+}
+}
+
+</style>
+</head>
+<body>
+<div class="am-toolbar">
+<button class="am-btn" type="button" data-am="theme" data-labels="{&quot;blueprint&quot;:&quot;Theme: Blueprint&quot;,&quot;shadcn&quot;:&quot;Theme: Cards&quot;}">Theme: Blueprint</button>
+<button class="am-btn" type="button" data-am="mode" data-labels="{&quot;auto&quot;:&quot;Mode: Auto&quot;,&quot;light&quot;:&quot;Mode: Light&quot;,&quot;dark&quot;:&quot;Mode: Dark&quot;}">Mode: Auto</button>
+<button class="am-btn" type="button" data-am="copy" data-done="Copied ✓">Copy source</button>
+</div>
+<main class="am-doc">
+<header class="am-head"><h1>How StarRocks fits together</h1><p class="am-sub">Follow one coffee sale into the database and one dashboard query back out.</p><div class="am-head-meta"><span><b>guide</b>Foundations</span><span><b>reading</b>6 minutes</span></div><div class="am-intro am-md"><div class="am-md"><p><strong>StarRocks is a distributed SQL database for analytics.</strong> It can ingest fresh records and run one query across many machines. It can also query data that another system manages.</p>
+</div></div></header>
+<div class="am-doc-layout">
+<nav class="am-toc" aria-label="目录"><a href="#panel-A">A · The big picture</a><a href="#panel-B">B · Which machines do what?</a><a href="#panel-C">C · Who owns the tables?</a><a href="#panel-D">D · How does a sale become visible?</a><a href="#panel-E">E · What does a worker actually read?</a><a href="#panel-F">F · How does SQL become parallel work?</a><a href="#panel-G">G · Which work can the next query skip?</a><a href="#panel-H">H · How do the pieces fit together?</a></nav><div class="am-doc-body">
+<section class="am-panel" id="panel-A">
+<header class="am-panel-head"><span class="am-panel-id">A</span><h2>The big picture</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>A café sells a coffee for $5. The dashboard asks <strong>how much did each city sell today?</strong> The till records one sale. The dashboard needs a total across thousands of sales.</p>
+</div>
+<figure class="am-diagram am-flow"><svg viewBox="0 0 273 374" width="273" height="374" role="img" aria-label="流程图：Dashboard、Front end、Workers、Native tables、Lake tables、Kafka" xmlns="http://www.w3.org/2000/svg"><defs><marker id="am1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="am-arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs><g></g><g><g data-step="0"><path class="am-edge" d="M78.7,49 L78.7,65 Q78.7,81 78.7,97 L78.7,113" marker-end="url(#am1-arrow)"/><g class="am-edge-label"><rect x="61" y="72" width="35.5" height="18" rx="3"/><text x="78.7" y="81" text-anchor="middle" dominant-baseline="central">SQL</text></g></g><g data-step="1"><path class="am-edge" d="M78.7,148 L78.7,164 Q78.7,180 96.6,196 L114.5,212" marker-end="url(#am1-arrow)"/><g class="am-edge-label"><rect x="62.2" y="171" width="33" height="18" rx="3"/><text x="78.7" y="180" text-anchor="middle" dominant-baseline="central">plan</text></g></g><g data-step="2"><path class="am-edge" d="M158.9,247 L181.5,263 Q204.2,279 204.2,295 L204.2,311" marker-end="url(#am1-arrow)"/><g class="am-edge-label"><rect x="165.5" y="270" width="77.4" height="18" rx="3"/><text x="204.2" y="279" text-anchor="middle" dominant-baseline="central">write or read</text></g></g><g data-step="3"><path class="am-edge am-edge--dashed" d="M109.3,247 L86.7,263 Q64,279 64,295 L64,311" marker-end="url(#am1-arrow)"/><g class="am-edge-label"><rect x="47.5" y="270" width="33" height="18" rx="3"/><text x="64" y="279" text-anchor="middle" dominant-baseline="central">read</text></g></g><g data-step="4"><path class="am-edge" d="M189.5,148 L189.5,164 Q189.5,180 171.6,196 L153.7,212" marker-end="url(#am1-arrow)"/><g class="am-edge-label"><rect x="169.7" y="171" width="39.4" height="18" rx="3"/><text x="189.5" y="180" text-anchor="middle" dominant-baseline="central">sales</text></g></g></g><g><g class="am-node am-node--rect" data-key="Dashboard" data-step="0"><rect class="am-node-shape" x="31.6" y="14" width="94.3" height="35" rx="3"/><text x="78.7" y="31.5" text-anchor="middle" dominant-baseline="central">Dashboard</text></g><g class="am-node am-node--rect am-node--hi" data-key="Front end" data-step="0"><rect class="am-node-shape" x="36" y="113" width="85.5" height="35" rx="3"/><text x="78.7" y="130.5" text-anchor="middle" dominant-baseline="central">Front end</text></g><g class="am-node am-node--rect" data-key="Workers" data-step="1"><rect class="am-node-shape" x="95.8" y="212" width="76.6" height="35" rx="3"/><text x="134.1" y="229.5" text-anchor="middle" dominant-baseline="central">Workers</text></g><g class="am-node am-node--db" data-key="Native tables" data-step="2"><path class="am-node-shape" d="M150,318 A54.2,7 0 0 1 258.4,318 V353 A54.2,7 0 0 1 150,353 Z"/><path class="am-node-shape" d="M150,318 A54.2,7 0 0 0 258.4,318"/><text x="204.2" y="339.5" text-anchor="middle" dominant-baseline="central">Native tables</text></g><g class="am-node am-node--db" data-key="Lake tables" data-step="3"><path class="am-node-shape" d="M14,318 A50,7 0 0 1 114,318 V353 A50,7 0 0 1 14,353 Z"/><path class="am-node-shape" d="M14,318 A50,7 0 0 0 114,318"/><text x="64" y="339.5" text-anchor="middle" dominant-baseline="central">Lake tables</text></g><g class="am-node am-node--rect" data-key="Kafka" data-step="4"><rect class="am-node-shape" x="157.5" y="113" width="64" height="35" rx="3"/><text x="189.5" y="130.5" text-anchor="middle" dominant-baseline="central">Kafka</text></g></g></svg></figure>
+<div class="am-md"><p>The dashboard sends a request for work. Kafka supplies incoming sales. <strong>The workers connect the two paths.</strong> They write new sales into native tables and scan visible data for queries. The dashed path shows an optional external source.</p>
+<ul>
+<li><strong>Online analytical processing (OLAP)</strong> means answering questions across many records. Think of daily revenue by city.</li>
+<li><strong>Massively parallel processing (MPP)</strong> means several workers share one query. Each can total its own sales before they combine the results.</li>
+</ul>
+<p><a href="https://docs.starrocks.io/docs/introduction/Architecture/">Architecture</a> · <a href="https://docs.starrocks.io/docs/introduction/Features/">Database features</a></p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-B">
+<header class="am-panel-head"><span class="am-panel-id">B</span><h2>Which machines do what?</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>A <strong>front end (FE)</strong> accepts SQL, manages metadata and schedules work. Metadata describes things like table schemas and partitions. The FE uses that information to decide what workers should read.</p>
+<div class="am-table-wrap"><table>
+<thead>
+<tr>
+<th>Cluster design</th>
+<th>Workers</th>
+<th>Where native data lives</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Shared-nothing</td>
+<td>Backend nodes (BEs) store and process data.</td>
+<td>Local disks hold tablet replicas across BEs.</td>
+</tr>
+<tr>
+<td>Shared-data</td>
+<td>Compute nodes (CNs) process data and cache frequently read blocks.</td>
+<td>Shared object storage or HDFS holds the durable files.</td>
+</tr>
+</tbody></table></div>
+<p><strong>Why this matters.</strong> In shared-nothing, adding a worker can mean moving replicas. In shared-data, a new CN can read existing files immediately. Its first query may still wait for a remote read.</p>
+<p>A small lab can run one FE and one BE together. A highly available cluster usually runs three voting FEs. They elect a leader. Worker capacity and FE availability solve separate problems.</p>
+<p><a href="https://docs.starrocks.io/docs/introduction/Architecture/">Cluster roles and storage</a> · <a href="https://docs.starrocks.io/docs/deployment/deploy_manually/">Deployment guide</a></p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-C">
+<header class="am-panel-head"><span class="am-panel-id">C</span><h2>Who owns the tables?</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>SQL names a table as <code>catalog.database.table</code>. A <strong>catalog</strong> tells the FE where to find table definitions.</p>
+</div>
+<div class="am-tree"><div class="am-tree-root am-tree-root--solo"><div class="am-tree-box am-tree-box--root" data-key="StarRocks cluster" data-step="0">StarRocks cluster</div></div><ul class="am-tree-list"><li data-key="default_catalog" data-step="1"><span class="am-tree-label">default_catalog</span><span class="am-tree-sub">StarRocks manages these tables</span><ul><li data-key="retail" data-step="2"><span class="am-tree-label">retail</span><ul><li data-key="sales" data-step="3"><span class="am-tree-label">sales</span><span class="am-tree-sub">One current row per sale</span></li></ul></li></ul></li><li data-key="lake" data-step="4"><span class="am-tree-label">lake</span><span class="am-tree-sub">Example external catalog for Apache Iceberg</span><ul><li data-key="reference" data-step="5"><span class="am-tree-label">reference</span><ul><li data-key="stores" data-step="6"><span class="am-tree-label">stores</span><span class="am-tree-sub">One city per store ID</span></li></ul></li></ul></li></ul></div>
+<div class="am-md"><p>Our dashboard can join the native sales table to the external stores table. StarRocks can read the store list in place.</p>
+</div>
+<div class="am-callout am-callout--info" role="note"><div class="am-callout-title">Two ways to use the same object store</div><div class="am-callout-body am-md"><p>A shared-data cluster can put its own table files in S3. An external catalog can point to Iceberg tables in S3. The storage location alone tells you little about who controls the table format and updates.</p>
+</div></div>
+<div class="am-md"><p><a href="https://docs.starrocks.io/docs/data_source/catalog/catalog_overview/">Catalogs and cross-catalog joins</a></p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-D">
+<header class="am-panel-head"><span class="am-panel-id">D</span><h2>How does a sale become visible?</h2></header>
+<div class="am-panel-body"><div class="am-md"><p><strong>Routine Load</strong> lets StarRocks consume Kafka records in batches. <strong>Stream Load</strong> lets an application push an HTTP batch. A <strong>Flink</strong> job can prepare events first if they need stateful processing, such as event-time windows.</p>
+</div>
+<figure class="am-diagram am-flow"><svg viewBox="0 0 629 63" width="629" height="63" role="img" aria-label="流程图：Source、Load batch、Write tablets、Commit、Visible" xmlns="http://www.w3.org/2000/svg"><defs><marker id="am2-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="am-arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs><g></g><g><g data-step="0"><path class="am-edge" d="M84.1,31.5 L95.6,31.5 Q107.1,31.5 118.6,31.5 L130.1,31.5" marker-end="url(#am2-arrow)"/></g><g data-step="0"><path class="am-edge" d="M226,31.5 L237.5,31.5 Q249,31.5 260.5,31.5 L272,31.5" marker-end="url(#am2-arrow)"/></g><g data-step="0"><path class="am-edge" d="M376.4,31.5 L387.9,31.5 Q399.4,31.5 410.9,31.5 L422.4,31.5" marker-end="url(#am2-arrow)"/></g><g data-step="0"><path class="am-edge" d="M497.2,31.5 L508.7,31.5 Q520.2,31.5 531.7,31.5 L543.2,31.5" marker-end="url(#am2-arrow)"/></g></g><g><g class="am-node am-node--rect" data-key="Source" data-step="0"><rect class="am-node-shape" x="14" y="14" width="70.1" height="35" rx="3"/><text x="49.1" y="31.5" text-anchor="middle" dominant-baseline="central">Source</text></g><g class="am-node am-node--rect" data-key="Load batch" data-step="0"><rect class="am-node-shape" x="130.1" y="14" width="95.9" height="35" rx="3"/><text x="178.1" y="31.5" text-anchor="middle" dominant-baseline="central">Load batch</text></g><g class="am-node am-node--rect" data-key="Write tablets" data-step="0"><rect class="am-node-shape" x="272" y="14" width="104.4" height="35" rx="3"/><text x="324.2" y="31.5" text-anchor="middle" dominant-baseline="central">Write tablets</text></g><g class="am-node am-node--rect" data-key="Commit" data-step="0"><rect class="am-node-shape" x="422.4" y="14" width="74.8" height="35" rx="3"/><text x="459.8" y="31.5" text-anchor="middle" dominant-baseline="central">Commit</text></g><g class="am-node am-node--rect am-node--hi" data-key="Visible" data-step="0"><rect class="am-node-shape" x="543.2" y="14" width="71.2" height="35" rx="3"/><text x="578.8" y="31.5" text-anchor="middle" dominant-baseline="central">Visible</text></g></g></svg></figure>
+<div class="am-md"><p>Workers route rows to the right parts of the table. The load transaction commits. Publication makes the new version visible to queries. A committed load can still be waiting for publication.</p>
+<p><strong>A second record arrives for the same sale.</strong> If it corrects $5 to $6, the table model determines what a reader sees. Assume two separate writes in that order.</p>
+<div class="am-table-wrap"><table>
+<thead>
+<tr>
+<th>Table model</th>
+<th>Rule for the same key</th>
+<th>Example result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Duplicate Key</td>
+<td>Keep both records.</td>
+<td>$5 and $6</td>
+</tr>
+<tr>
+<td>Aggregate Key with SUM</td>
+<td>Add both contributions.</td>
+<td>$11</td>
+</tr>
+<tr>
+<td>Primary Key</td>
+<td>Replace the row. An index locates the old version during the write.</td>
+<td>$6</td>
+</tr>
+<tr>
+<td>Unique Key</td>
+<td>Resolve versions during reads.</td>
+<td>$6</td>
+</tr>
+</tbody></table></div>
+<p>Use <strong>Primary Key on business date and sale ID</strong> for this example. The dashboard wants each sale’s current amount. If it also needs the correction history, retain the original events separately.</p>
+<p><a href="https://docs.starrocks.io/docs/integrations/streaming/kafka/RoutineLoad/">Routine Load</a> · <a href="https://docs.starrocks.io/docs/loading/StreamLoad/">Stream Load</a> · <a href="https://docs.starrocks.io/docs/sql-reference/sql-statements/loading_unloading/SHOW_TRANSACTION/">Transaction states</a> · <a href="https://docs.starrocks.io/docs/table_design/table_types/">Table models</a></p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-E">
+<header class="am-panel-head"><span class="am-panel-id">E</span><h2>What does a worker actually read?</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>Imagine a native sales table with one partition per day. StarRocks requires the primary key to include the partition and bucket columns. Our correction leaves both unchanged.</p>
+</div>
+<div class="am-tree"><div class="am-tree-root am-tree-root--solo"><div class="am-tree-box am-tree-box--root" data-key="sales" data-step="0">sales<small>A logical table</small></div></div><ul class="am-tree-list"><li data-key="Partition" data-step="1"><span class="am-tree-label">Partition</span><span class="am-tree-sub">One business day in this design</span><ul><li data-key="Tablet" data-step="2"><span class="am-tree-label">Tablet</span><span class="am-tree-sub">One bucket within that day, chosen by a hash of sale ID</span><ul><li data-key="Rowset" data-step="3"><span class="am-tree-label">Rowset</span><span class="am-tree-sub">Data from a write or compaction</span><ul><li data-key="Segment" data-step="4"><span class="am-tree-label">Segment</span><span class="am-tree-sub">An immutable file that stores values by column</span></li></ul></li></ul></li></ul></li></ul></div>
+<div class="am-md"><ul>
+<li><strong>Partitioning</strong> lets the query skip other days.</li>
+<li><strong>Bucketing</strong> spreads work across tablets. Hashing by sale ID can spread a busy store’s sales across workers.</li>
+<li><strong>Sorting and indexes</strong> can skip ranges inside a tablet. A sort key starting with store ID helps when a query selects one store.</li>
+<li><strong>Columnar storage</strong> lets a revenue query read the store ID and amount without reading a long receipt description.</li>
+</ul>
+<p>How can a correction change an immutable file? It leaves the old file intact. The Primary Key engine writes a new row and marks the previous row as obsolete. <strong>Compaction</strong> later combines stored data and can remove obsolete versions.</p>
+<p><a href="https://docs.starrocks.io/docs/table_design/data_distribution/">Data distribution</a> · <a href="https://docs.starrocks.io/docs/table_design/table_types/primary_key_table/">Primary Key internals</a> · <a href="https://docs.starrocks.io/docs/table_design/table_types/table_capabilities/">Key constraints</a></p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-F">
+<header class="am-panel-head"><span class="am-panel-id">F</span><h2>How does SQL become parallel work?</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>Assume every store reports in dollars and has one row in the store list. We ask for one business day.</p>
+</div>
+<pre class="am-code"><code class="hljs language-sql" data-lang="sql"><span class="hljs-keyword">SELECT</span> s.city,
+       <span class="hljs-built_in">SUM</span>(p.amount_cents) <span class="hljs-keyword">AS</span> cents
+<span class="hljs-keyword">FROM</span> default_catalog.retail.sales p
+<span class="hljs-keyword">JOIN</span> lake.reference.stores <span class="hljs-keyword">AS</span> s
+  <span class="hljs-keyword">ON</span> p.store_id <span class="hljs-operator">=</span> s.store_id
+<span class="hljs-keyword">WHERE</span> p.business_date <span class="hljs-operator">=</span>
+      <span class="hljs-string">&#x27;2026-12-01&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> s.city;</code></pre>
+<div class="am-md"><p>The FE’s <strong>cost-based optimizer</strong> uses statistics to compare plans. If the store list is small, it may send a copy to each worker. That is a <strong>broadcast join</strong>.</p>
+</div>
+<figure class="am-diagram am-flow"><svg viewBox="0 0 652 63" width="652" height="63" role="img" aria-label="流程图：Scan、Join stores、Local sums、Exchange、City totals" xmlns="http://www.w3.org/2000/svg"><defs><marker id="am3-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="am-arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs><g></g><g><g data-step="0"><path class="am-edge" d="M78,31.5 L89.5,31.5 Q101,31.5 112.5,31.5 L124,31.5" marker-end="url(#am3-arrow)"/></g><g data-step="0"><path class="am-edge" d="M220.9,31.5 L232.4,31.5 Q243.9,31.5 255.4,31.5 L266.9,31.5" marker-end="url(#am3-arrow)"/></g><g data-step="0"><path class="am-edge" d="M366.7,31.5 L378.2,31.5 Q389.7,31.5 401.2,31.5 L412.7,31.5" marker-end="url(#am3-arrow)"/></g><g data-step="0"><path class="am-edge" d="M500.5,31.5 L512,31.5 Q523.5,31.5 535,31.5 L546.5,31.5" marker-end="url(#am3-arrow)"/></g></g><g><g class="am-node am-node--rect" data-key="Scan" data-step="0"><rect class="am-node-shape" x="14" y="14" width="64" height="35" rx="3"/><text x="46" y="31.5" text-anchor="middle" dominant-baseline="central">Scan</text></g><g class="am-node am-node--rect" data-key="Join stores" data-step="0"><rect class="am-node-shape" x="124" y="14" width="96.9" height="35" rx="3"/><text x="172.5" y="31.5" text-anchor="middle" dominant-baseline="central">Join stores</text></g><g class="am-node am-node--rect" data-key="Local sums" data-step="0"><rect class="am-node-shape" x="266.9" y="14" width="99.8" height="35" rx="3"/><text x="316.8" y="31.5" text-anchor="middle" dominant-baseline="central">Local sums</text></g><g class="am-node am-node--rect am-node--hi" data-key="Exchange" data-step="0"><rect class="am-node-shape" x="412.7" y="14" width="87.8" height="35" rx="3"/><text x="456.6" y="31.5" text-anchor="middle" dominant-baseline="central">Exchange</text></g><g class="am-node am-node--rect" data-key="City totals" data-step="0"><rect class="am-node-shape" x="546.5" y="14" width="90.7" height="35" rx="3"/><text x="591.8" y="31.5" text-anchor="middle" dominant-baseline="central">City totals</text></g></g></svg></figure>
+<div class="am-md"><ol>
+<li>Read the relevant day and columns. Match each sale to a city.</li>
+<li>Compute a partial sum per city on each worker.</li>
+<li>Send partials for the same city to the same destination. This exchange is a <strong>shuffle</strong>.</li>
+<li>Combine the partials. Toronto totals of 600 and 400 cents produce 1,000 cents.</li>
+</ol>
+<p>This is one possible plan. StarRocks splits it into <strong>fragments</strong> that workers can run in parallel. Within each fragment, a <strong>pipeline</strong> connects operations like scanning and filtering. <strong>Vectorized execution</strong> processes batches of column values on each CPU core.</p>
+<p><a href="https://docs.starrocks.io/docs/best_practices/query_tuning/query_planning/">Query plans and pipelines</a> · <a href="https://docs.starrocks.io/docs/introduction/Features/">Vectorized execution</a></p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-G">
+<header class="am-panel-head"><span class="am-panel-id">G</span><h2>Which work can the next query skip?</h2></header>
+<div class="am-panel-body"><div class="am-md"><p>An ordinary <strong>view</strong> saves a SQL definition. A <strong>materialized view (MV)</strong> also stores the result. The optimizer can sometimes answer a query from that stored result through <strong>query rewrite</strong>.</p>
+<div class="am-table-wrap"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Work it can save</th>
+<th>What it costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data cache</td>
+<td>Fetching the same remote blocks again</td>
+<td>Local capacity</td>
+</tr>
+<tr>
+<td>Synchronous MV</td>
+<td>Repeating an eligible single-table rollup</td>
+<td>Extra work during loads</td>
+</tr>
+<tr>
+<td>Asynchronous MV</td>
+<td>Repeating joins or aggregations across tables</td>
+<td>Refresh work and possible lag</td>
+</tr>
+</tbody></table></div>
+<p>For our example, an <strong>asynchronous MV</strong> could store one row per business day and city. The dashboard can reuse the join and sum. A question about a single café still needs store-level data.</p>
+<p>Suppose Toronto’s stored total is $10. A correction adds $1 to the base table. A direct read of the MV can still show $10 until refresh. For a query against the original tables, check rewrite eligibility and freshness settings. External tables need particular care because StarRocks may lack timely information about changes.</p>
+<p><a href="https://docs.starrocks.io/docs/using_starrocks/async_mv/Materialized_view/">Materialized views</a> · <a href="https://docs.starrocks.io/docs/using_starrocks/async_mv/use_cases/query_rewrite_with_materialized_views/">Query rewrite</a></p>
+</div></div>
+</section>
+<section class="am-panel" id="panel-H">
+<header class="am-panel-head"><span class="am-panel-id">H</span><h2>How do the pieces fit together?</h2></header>
+<div class="am-panel-body"><div class="am-md"><p><strong>Try this first.</strong> The dashboard responds in 40 milliseconds but shows yesterday’s sales. Would you start by adding a compute node?</p>
+<div class="am-table-wrap"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Follow this connection</th>
+<th>First check</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The base table lacks a sale.</td>
+<td>Source, load, publication</td>
+<td>Kafka progress, rejected rows and transaction state</td>
+</tr>
+<tr>
+<td>The base table is right but the summary is stale.</td>
+<td>Base table, MV, dashboard</td>
+<td>Last successful refresh and the SQL the dashboard ran</td>
+</tr>
+<tr>
+<td>Revenue doubles after a join.</td>
+<td>Sale key, store key, join</td>
+<td>Repeated sales or two store rows for one ID</td>
+</tr>
+<tr>
+<td>The total is correct but slow.</td>
+<td>Plan, scan, exchange</td>
+<td>Selected partitions, bytes read and network traffic</td>
+</tr>
+</tbody></table></div>
+<p>Use <code>EXPLAIN</code> to inspect the chosen plan. Use <code>EXPLAIN ANALYZE</code> on the SELECT to see where execution spent time. Check freshness separately from query latency.</p>
+</div>
+<div class="am-callout am-callout--ok" role="note"><div class="am-callout-title">The mental model</div><div class="am-callout-body am-md"><p>The catalog identifies the tables. The table model defines what a row means. Storage layout determines what workers can skip. The FE chooses a plan. Workers execute it. Materialized views give the planner a chance to reuse prior work.</p>
+</div></div>
+<div class="am-md"><p><a href="https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_overview/">Query profile</a> · <a href="https://docs.starrocks.io/docs/using_starrocks/async_mv/troubleshooting_asynchronous_materialized_views/">MV refresh checks</a></p>
+</div></div>
+</section>
+</div>
+</div>
+</main>
+<footer class="am-colophon">Generated by Answer me with HTML 0.4.7 · 2026-12-12 18:10</footer>
+<textarea id="am-source" hidden readonly aria-hidden="true">---
+template: doc
+theme: blueprint
+lang: en
+title: How StarRocks fits together
+subtitle: Follow one coffee sale into the database and one dashboard query back out.
+guide: Foundations
+reading: 6 minutes
+---
+**StarRocks is a distributed SQL database for analytics.** It can ingest fresh records and run one query across many machines. It can also query data that another system manages.
+
+## A The big picture
+A café sells a coffee for $5. The dashboard asks **how much did each city sell today?** The till records one sale. The dashboard needs a total across thousands of sales.
+
+```flow TB
+Dashboard -&gt; *Front end: SQL
+Front end -&gt; Workers: plan
+Workers -&gt; [(Native tables)]: write or read
+Workers --&gt; [(Lake tables)]: read
+Kafka -&gt; Workers: sales
+```
+
+The dashboard sends a request for work. Kafka supplies incoming sales. **The workers connect the two paths.** They write new sales into native tables and scan visible data for queries. The dashed path shows an optional external source.
+
+- **Online analytical processing (OLAP)** means answering questions across many records. Think of daily revenue by city.
+- **Massively parallel processing (MPP)** means several workers share one query. Each can total its own sales before they combine the results.
+
+[Architecture](https://docs.starrocks.io/docs/introduction/Architecture/) · [Database features](https://docs.starrocks.io/docs/introduction/Features/)
+
+## B Which machines do what?
+A **front end (FE)** accepts SQL, manages metadata and schedules work. Metadata describes things like table schemas and partitions. The FE uses that information to decide what workers should read.
+
+| Cluster design | Workers | Where native data lives |
+| --- | --- | --- |
+| Shared-nothing | Backend nodes (BEs) store and process data. | Local disks hold tablet replicas across BEs. |
+| Shared-data | Compute nodes (CNs) process data and cache frequently read blocks. | Shared object storage or HDFS holds the durable files. |
+
+**Why this matters.** In shared-nothing, adding a worker can mean moving replicas. In shared-data, a new CN can read existing files immediately. Its first query may still wait for a remote read.
+
+A small lab can run one FE and one BE together. A highly available cluster usually runs three voting FEs. They elect a leader. Worker capacity and FE availability solve separate problems.
+
+[Cluster roles and storage](https://docs.starrocks.io/docs/introduction/Architecture/) · [Deployment guide](https://docs.starrocks.io/docs/deployment/deploy_manually/)
+
+## C Who owns the tables?
+SQL names a table as `catalog.database.table`. A **catalog** tells the FE where to find table definitions.
+
+```tree list
+StarRocks cluster
+  default_catalog | StarRocks manages these tables
+    retail
+      sales | One current row per sale
+  lake | Example external catalog for Apache Iceberg
+    reference
+      stores | One city per store ID
+```
+
+Our dashboard can join the native sales table to the external stores table. StarRocks can read the store list in place.
+
+```callout info Two ways to use the same object store
+A shared-data cluster can put its own table files in S3. An external catalog can point to Iceberg tables in S3. The storage location alone tells you little about who controls the table format and updates.
+```
+
+[Catalogs and cross-catalog joins](https://docs.starrocks.io/docs/data_source/catalog/catalog_overview/)
+
+## D How does a sale become visible?
+**Routine Load** lets StarRocks consume Kafka records in batches. **Stream Load** lets an application push an HTTP batch. A **Flink** job can prepare events first if they need stateful processing, such as event-time windows.
+
+```flow LR
+Source -&gt; Load batch -&gt; Write tablets -&gt; Commit -&gt; *Visible
+```
+
+Workers route rows to the right parts of the table. The load transaction commits. Publication makes the new version visible to queries. A committed load can still be waiting for publication.
+
+**A second record arrives for the same sale.** If it corrects $5 to $6, the table model determines what a reader sees. Assume two separate writes in that order.
+
+| Table model | Rule for the same key | Example result |
+| --- | --- | --- |
+| Duplicate Key | Keep both records. | $5 and $6 |
+| Aggregate Key with SUM | Add both contributions. | $11 |
+| Primary Key | Replace the row. An index locates the old version during the write. | $6 |
+| Unique Key | Resolve versions during reads. | $6 |
+
+Use **Primary Key on business date and sale ID** for this example. The dashboard wants each sale’s current amount. If it also needs the correction history, retain the original events separately.
+
+[Routine Load](https://docs.starrocks.io/docs/integrations/streaming/kafka/RoutineLoad/) · [Stream Load](https://docs.starrocks.io/docs/loading/StreamLoad/) · [Transaction states](https://docs.starrocks.io/docs/sql-reference/sql-statements/loading_unloading/SHOW_TRANSACTION/) · [Table models](https://docs.starrocks.io/docs/table_design/table_types/)
+
+## E What does a worker actually read?
+Imagine a native sales table with one partition per day. StarRocks requires the primary key to include the partition and bucket columns. Our correction leaves both unchanged.
+
+```tree list
+sales | A logical table
+  Partition | One business day in this design
+    Tablet | One bucket within that day, chosen by a hash of sale ID
+      Rowset | Data from a write or compaction
+        Segment | An immutable file that stores values by column
+```
+
+- **Partitioning** lets the query skip other days.
+- **Bucketing** spreads work across tablets. Hashing by sale ID can spread a busy store’s sales across workers.
+- **Sorting and indexes** can skip ranges inside a tablet. A sort key starting with store ID helps when a query selects one store.
+- **Columnar storage** lets a revenue query read the store ID and amount without reading a long receipt description.
+
+How can a correction change an immutable file? It leaves the old file intact. The Primary Key engine writes a new row and marks the previous row as obsolete. **Compaction** later combines stored data and can remove obsolete versions.
+
+[Data distribution](https://docs.starrocks.io/docs/table_design/data_distribution/) · [Primary Key internals](https://docs.starrocks.io/docs/table_design/table_types/primary_key_table/) · [Key constraints](https://docs.starrocks.io/docs/table_design/table_types/table_capabilities/)
+
+## F How does SQL become parallel work?
+Assume every store reports in dollars and has one row in the store list. We ask for one business day.
+
+```sql
+SELECT s.city,
+       SUM(p.amount_cents) AS cents
+FROM default_catalog.retail.sales p
+JOIN lake.reference.stores AS s
+  ON p.store_id = s.store_id
+WHERE p.business_date =
+      &#39;2026-12-01&#39;
+GROUP BY s.city;
+```
+
+The FE’s **cost-based optimizer** uses statistics to compare plans. If the store list is small, it may send a copy to each worker. That is a **broadcast join**.
+
+```flow LR
+Scan -&gt; Join stores -&gt; Local sums -&gt; *Exchange -&gt; City totals
+```
+
+1. Read the relevant day and columns. Match each sale to a city.
+2. Compute a partial sum per city on each worker.
+3. Send partials for the same city to the same destination. This exchange is a **shuffle**.
+4. Combine the partials. Toronto totals of 600 and 400 cents produce 1,000 cents.
+
+This is one possible plan. StarRocks splits it into **fragments** that workers can run in parallel. Within each fragment, a **pipeline** connects operations like scanning and filtering. **Vectorized execution** processes batches of column values on each CPU core.
+
+[Query plans and pipelines](https://docs.starrocks.io/docs/best_practices/query_tuning/query_planning/) · [Vectorized execution](https://docs.starrocks.io/docs/introduction/Features/)
+
+## G Which work can the next query skip?
+An ordinary **view** saves a SQL definition. A **materialized view (MV)** also stores the result. The optimizer can sometimes answer a query from that stored result through **query rewrite**.
+
+| Feature | Work it can save | What it costs |
+| --- | --- | --- |
+| Data cache | Fetching the same remote blocks again | Local capacity |
+| Synchronous MV | Repeating an eligible single-table rollup | Extra work during loads |
+| Asynchronous MV | Repeating joins or aggregations across tables | Refresh work and possible lag |
+
+For our example, an **asynchronous MV** could store one row per business day and city. The dashboard can reuse the join and sum. A question about a single café still needs store-level data.
+
+Suppose Toronto’s stored total is $10. A correction adds $1 to the base table. A direct read of the MV can still show $10 until refresh. For a query against the original tables, check rewrite eligibility and freshness settings. External tables need particular care because StarRocks may lack timely information about changes.
+
+[Materialized views](https://docs.starrocks.io/docs/using_starrocks/async_mv/Materialized_view/) · [Query rewrite](https://docs.starrocks.io/docs/using_starrocks/async_mv/use_cases/query_rewrite_with_materialized_views/)
+
+## H How do the pieces fit together?
+**Try this first.** The dashboard responds in 40 milliseconds but shows yesterday’s sales. Would you start by adding a compute node?
+
+| Symptom | Follow this connection | First check |
+| --- | --- | --- |
+| The base table lacks a sale. | Source, load, publication | Kafka progress, rejected rows and transaction state |
+| The base table is right but the summary is stale. | Base table, MV, dashboard | Last successful refresh and the SQL the dashboard ran |
+| Revenue doubles after a join. | Sale key, store key, join | Repeated sales or two store rows for one ID |
+| The total is correct but slow. | Plan, scan, exchange | Selected partitions, bytes read and network traffic |
+
+Use `EXPLAIN` to inspect the chosen plan. Use `EXPLAIN ANALYZE` on the SELECT to see where execution spent time. Check freshness separately from query latency.
+
+```callout ok The mental model
+The catalog identifies the tables. The table model defines what a row means. Storage layout determines what workers can skip. The FE chooses a plan. Workers execute it. Materialized views give the planner a chance to reuse prior work.
+```
+
+[Query profile](https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_overview/) · [MV refresh checks](https://docs.starrocks.io/docs/using_starrocks/async_mv/troubleshooting_asynchronous_materialized_views/)
+</textarea>
+<script>
+(() => {
+  const root = document.documentElement;
+  const cycle = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
+  const label = (btn, value) => {
+    const map = JSON.parse(btn.dataset.labels || '{}');
+    btn.textContent = map[value] || value;
+  };
+  const bind = (name, attr, values) => {
+    const btn = document.querySelector(`[data-am="${name}"]`);
+    if (!btn) return;
+    label(btn, root.getAttribute(attr));
+    btn.addEventListener('click', () => {
+      const next = cycle(values, root.getAttribute(attr));
+      root.setAttribute(attr, next);
+      label(btn, next);
+    });
+  };
+  bind('theme', 'data-theme', ['blueprint', 'shadcn']);
+  bind('mode', 'data-mode', ['auto', 'light', 'dark']);
+
+  const copyBtn = document.querySelector('[data-am="copy"]');
+  copyBtn?.addEventListener('click', async () => {
+    const nodes = document.querySelectorAll('#am-source');
+    const draft = nodes[nodes.length - 1];
+    const text = draft?.hasAttribute('data-plan')
+      ? (draft.hasAttribute('data-leading-lf') ? '\n' : '') + draft.textContent
+      : draft?.value ?? '';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = Object.assign(document.createElement('textarea'), { value: text });
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    const original = copyBtn.textContent;
+    copyBtn.textContent = copyBtn.dataset.done;
+    setTimeout(() => { copyBtn.textContent = original; }, 1400);
+  });
+})();
+</script>
+</body>
+</html>

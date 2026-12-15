@@ -30,6 +30,9 @@ def resolve(text, blocks=None):
     from benchmarks.starrocks.workloads.resolve import QUERIES, resolve as query_sql
 
     spec = yaml.load(text, Loader=_StrictLoader)
+    if isinstance(spec, dict) and spec.get("experiment") == "user-daily-strategy":
+        from benchmarks.starrocks.experiments.user_daily_strategy import define
+        return define({k: v for k, v in spec.items() if k != "experiment"}).resolve(blocks)
     schema = json.loads((ROOT / "experiments/schema.json").read_text())
     error = next(Draft202012Validator(schema).iter_errors(spec), None)
     if error:
@@ -77,7 +80,10 @@ def resolve(text, blocks=None):
             raise ValueError("Flink supports usage_user_hourly only")
         if config["path"] != "flink" and factor in ("flush_s", "checkpoint_s"):
             raise ValueError(f"{factor} only affects Flink trials")
-        templates[name] = query_sql(config["layout"], query["id"], query["projection"])
+        templates[name] = ";\n\n".join(
+            f"-- {meter}\n" + query_sql(config["layout"], query["id"], query["projection"], meter)
+            for meter in source["meters"]
+        )
         configs[name] = config
 
     if query["cache"] != "warm":

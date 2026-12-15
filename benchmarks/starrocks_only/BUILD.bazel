@@ -1,0 +1,29 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+
+py_library(
+    name = "core",
+    srcs = glob(["*.py"], exclude = ["main.py", "*_test.py"]),
+    data = glob(["*.yaml", "experiments/*.yaml", "grafana/*.yaml", "grafana/*.json"]) + [
+        "//benchmarks/starrocks_only/java:generator",
+        "//benchmarks/starrocks_only/java:sources",
+        "//benchmarks/starrocks_only/writer:writer",
+        "//schemas/usage:schemas",
+    ],
+    deps = ["@pip//pyyaml", "@pip//pymysql"],
+)
+
+py_binary(
+    name = "usage",
+    srcs = ["main.py"],
+    main = "main.py",
+    deps = [":core"],
+)
+
+[
+    py_test(
+        name = src[:-3],
+        srcs = [src],
+        deps = [":core"],
+    )
+    for src in glob(["*_test.py"])
+]

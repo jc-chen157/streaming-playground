@@ -14,27 +14,35 @@ def job(layout="usage_user_hourly", **options):
 class LoaderTest(unittest.TestCase):
     def test_raw_preserves_wire_names(self):
         sql = project.ddl("trial", "raw")
-        self.assertEqual(209, sql.count("NOT NULL"))
+        self.assertEqual(162, sql.count("NOT NULL"))
         self.assertIn("DUPLICATE KEY", sql)
         self.assertIn("`occurredAt` BIGINT", sql)
-        self.assertIn("`usedGpu` BOOLEAN", sql)
-        self.assertEqual(209, len(project.projection("raw")[0]))
+        self.assertIn("`apiCached` BOOLEAN", sql)
+        self.assertEqual(162, len(project.projection("raw")[0]))
 
     def test_hourly_projection(self):
         sql = project.ddl("trial", "usage_user_hourly")
         self.assertIn("AGGREGATE KEY (`company_id`, `organization_id`, `user_id`, "
-                      "`meter_id`, `bucket_start`)", sql)
+                      "`meter_id`, `bucket_start`, `user_created_at`, `signup_region`, `signup_channel`)", sql)
         self.assertEqual(102, sql.count("BIGINT SUM NOT NULL"))
         self.assertIn("PARTITION BY date_trunc('day', bucket_start)", sql)
         load = job()
         paths = json.loads(re.search(r'"jsonpaths" = \'([^\']+)\'', load)[1])
-        self.assertEqual(106, len(paths))
+        self.assertEqual(111, len(paths))
         self.assertIn("`event_count` = 1", load)
-        self.assertIn(f"`records_received` = src_{paths.index('$.recordsReceived') + 1},", load)
-        gpu = paths.index("$.usedGpu") + 1
-        self.assertIn(f"`used_gpu_events` = CAST(CAST(src_{gpu} AS BOOLEAN) AS BIGINT)", load)
+        self.assertIn(f"`api_items_read` = src_{paths.index('$.apiItemsRead') + 1},", load)
+        cached = paths.index("$.apiCached") + 1
+        self.assertIn(f"`api_cached_events` = CAST(CAST(src_{cached} AS BOOLEAN) AS BIGINT)", load)
         self.assertIn("DIV 3600000", load)
-        self.assertNotIn("$.queueDepth", load)
+        self.assertIn("$.queueDepth", load)
+        self.assertIn("$.roundTripMs", load)
+        self.assertIn("$.signupRegion", load)
+        self.assertEqual(1, paths.count("$.usageUnits"))
+        slot = paths.index("$.usageUnits") + 1
+        self.assertIn(f"`usage_units` = src_{slot},", load)
+        self.assertIn(f"`max_usage_units` = src_{slot},", load)
+        self.assertIn("`max_queue_depth` BIGINT MAX NOT NULL", sql)
+        self.assertNotIn("REPLACE", sql)
         self.assertIn("\"kafka_partitions\" = '1,4'", load)
         self.assertIn("\"kafka_offsets\" = '8,900'", load)
         self.assertIn("\"max_error_number\" = '0'", load)
@@ -42,7 +50,10 @@ class LoaderTest(unittest.TestCase):
     def test_committed_deltas_preserve_source_count(self):
         sql = job(delta=True)
         self.assertIn("read_committed", sql)
-        self.assertIn("`event_count` = src_6", sql)
+        self.assertIn("`event_count` = src_9", sql)
+        self.assertIn("$.max_queue_depth", sql)
+        self.assertIn("$.signup_channel", sql)
+        self.assertEqual(project.DELTA_NAMES, project.projection("usage_user_hourly", delta=True)[0])
         self.assertIn("$.bucket_start", sql)
         self.assertNotIn("$.occurredAt", sql)
         with self.assertRaises(ValueError):

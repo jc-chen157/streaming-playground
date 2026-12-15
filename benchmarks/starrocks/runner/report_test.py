@@ -1,4 +1,6 @@
 import contextlib
+import csv
+import gzip
 import io
 import json
 import os
@@ -83,6 +85,93 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(a.read_bytes(), b.read_bytes())
         self.assertEqual(a.with_name("summary.csv").read_bytes(), b.with_name("summary.csv").read_bytes())
         self.assertIn("injected timeout", a.read_text())
+
+    def test_partial_run_still_writes_portable_pages_for_every_config(self):
+        self.fail_on = 1
+        preview = Path(self.command("run", self.spec, "--study", "first", "--blocks", "1", expected=1))
+        self.assertEqual("comparison.html", preview.name)
+        self.assertIn("No complete matched blocks", preview.read_text())
+        self.assertIn("injected timeout", preview.with_name("config-raw.html").read_text())
+        self.assertIn("not attempted", preview.with_name("config-hourly.html").read_text())
+        with preview.with_name("coverage.csv").open() as stream:
+            self.assertIn("source", next(csv.reader(stream)))
+
+    def test_daily_study_reduces_phases_and_produces_html_from_offline_files(self):
+        cfg = dict(input=dict(mode="live", rate_eps=10), timing=dict(measure_s=10),
+                   workload=dict(cache="warm", id="user_daily_30d", clients=1),
+                   path="flink", daily_strategy="flink_daily")
+        attempt = self.study / "attempts/1/flink_daily/1"
+        (attempt / "metrics").mkdir(parents=True)
+        (self.study / "reports").mkdir()
+        with (attempt / "queries.jsonl").open("w") as stream:
+            for phase, duration in (("warmup", 999), ("measure", 22), ("settled", 8)):
+                row = dict(phase=phase, rows=10, elapsed_ns=duration*10**6, queue_ns=10**6, scan_rows=700, scan="usage_user_daily")
+                print(json.dumps(row), file=stream)
+            print(json.dumps(dict(phase="measure", missed=True)), file=stream)
+        probes = dict(phase="measure", probe_ms=11500, hourly_probe_ms=8700)
+        (attempt / "samples.jsonl").write_text(json.dumps(probes) + "\n")
+        with gzip.open(attempt / "metrics/series.jsonl.gz", "wt") as stream:
+            for source in ("starrocks", "jobmanager", "taskmanager"):
+                for t, v in ((0, 5), (4000, 6), (10000, 8)):
+                    for metric, value in (("cpu_time", v), ("memory", t + 500)):
+                        point = dict(phase="measure", source=source, metric=metric, elapsed_ms=t, value=value)
+                        print(json.dumps(point), file=stream)
+        check = dict(phase="measure", source="starrocks", metric="cpu_time", observed=3,
+                     expected=3, fraction=1, max_gap_s=6, ok=True)
+        evidence.write(attempt / "metrics/coverage.json", {"series": [check], "ok": True})
+
+        stats = report._measure(attempt, cfg, {"storage": {"total_bytes": 1024}})
+        self.assertEqual(stats["query_p95_ms"], 22)
+        self.assertEqual(stats["settled_query_p95_ms"], 8)
+        self.assertEqual(stats["scheduled_p95_ms"], 23)
+        self.assertEqual(stats["missed"], 1)
+        self.assertEqual(stats["successes"], 1)
+        self.assertEqual(stats["combined_cpu_time"], 9)
+        self.assertEqual(stats["starrocks_memory_mean"], 2900)
+        self.assertEqual(stats["mean_scan_rows"], 700)
+        self.assertEqual(stats["probe_p95_ms"], 11500)
+        self.assertEqual(stats["hourly_probe_p95_ms"], 8700)
+        names = ("query_time", "flink_daily")
+        definition = dict(question="<script>unsafe()</script>", metric="query_p95_ms",
+                          interpretation="Compare daily", baseline="query_time", factor="daily_strategy",
+                          sql={name: "SELECT '<img>'" for name in names},
+                          configs={name: cfg | {"daily_strategy": name} for name in names},
+                          trials=[dict(variant=name, block=1) for name in names])
+        rows = [stats | cell | dict(selected=True, business_digest="same", trace_digest="trace", environment_digest="hardware",
+                                    status="complete", attempt=1, reason="") for cell in definition["trials"]]
+        rows[0]["query_p95_ms"] = 20
+        pairs = list(report.pairs(definition, rows))
+        self.assertEqual(pairs[0]["difference_pct"], 10)
+        folder = report.report(self.study, definition, rows, pairs)
+        comparison = (folder / "comparison.html").read_text()
+        self.assertIn("Daily freshness budgets", comparison)
+        self.assertIn("config-flink_daily.html", comparison)
+        self.assertNotIn("<script>", comparison)
+        daily = (folder / "config-flink_daily.html").read_text()
+        self.assertIn("&lt;img&gt;", daily)
+        self.assertIn("<polyline", daily)
+        self.assertIn("Metric coverage", daily)
+        self.assertIn("usage_user_daily", daily)
+        self.assertIn("Settled", daily)
+        self.assertIn("starrocks,cpu_time", (folder / "coverage.csv").read_text())
+        self.assertIn("combined_cpu_time", (folder / "phase_metrics.csv").read_text())
+
+    def test_incomplete_or_mismatched_daily_block_cannot_be_scored(self):
+        names = ("query_time", "flink_daily", "async_mv")
+        definition = dict(metric="query_p95_ms", baseline="query_time", factor="daily_strategy",
+                          configs={name: {} for name in names},
+                          trials=[dict(variant=name, block=1) for name in names])
+        rows = [cell | dict(selected=True, trace_digest="trace", business_digest="same", environment_digest="hardware",
+                            successes=2, empty_results=0, query_p95_ms=2) for cell in definition["trials"]]
+        self.assertTrue(all("reason" in p for p in report.pairs(definition, rows[:-1])))
+        rows[-1]["trace_digest"] = "different"
+        self.assertTrue(all("trace_digest" in p["reason"] for p in report.pairs(definition, rows)))
+        container = dict(image="img", cpus=4, memory=8, id="worker")
+        digest = report._environment_digest({"starrocks": container})
+        self.assertEqual(digest, report._environment_digest({"starrocks": container | {"id": "new"}}))
+        self.assertNotEqual(digest, report._environment_digest({"starrocks": container | {"cpus": 2}}))
+        rows[-1].update(trace_digest="trace", environment_digest=digest)
+        self.assertTrue(all("environment_digest" in p["reason"] for p in report.pairs(definition, rows)))
 
     def test_corrupt_attempt_excludes_only_its_pair(self):
         self.command("run", self.spec, "--study", "first")

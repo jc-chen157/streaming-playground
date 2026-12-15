@@ -1,16 +1,12 @@
 """Drive the Java simulator and retain evidence independently of Compose volumes."""
 import json
-import os
-from pathlib import Path
 import subprocess
 
-from benchmarks.starrocks import stack
+from benchmarks.starrocks import build, stack
 
 
 def generator():
-    target = "//producers/usage-generator-java:generator"
-    subprocess.run([os.getenv("BAZEL", "bazel"), "build", target], check=True)
-    return Path("bazel-bin/producers/usage-generator-java/generator").absolute()
+    return build.artifact("producers/usage-generator-java", "generator")
 
 
 def publish(state, root, spec, *, restore=None, binary=None):

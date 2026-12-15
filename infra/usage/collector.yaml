@@ -3,34 +3,61 @@ receivers:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
+  hostmetrics:
+    collection_interval: 5s
+    scrapers:
+      process:
+        include:
+          names: [java, starrocks_be]
+          match_type: strict
+        mute_process_user_error: true
+        metrics:
+          process.disk.io: {enabled: false}
+          process.memory.virtual: {enabled: false}
+        mute_process_exe_error: true
   prometheus:
     config:
+      global:
+        scrape_interval: 5s
+        scrape_timeout: 4s
       scrape_configs:
         - job_name: starrocks-fe
-          scrape_interval: 5s
-          scrape_timeout: 4s
           fallback_scrape_protocol: PrometheusText0.0.4
           static_configs:
             - targets: ["starrocks:8030"]
           metric_relabel_configs:
             - source_labels: [__name__]
-              regex: 'starrocks_fe_(routine_load_(rows|error_rows|receive_bytes|jobs)|query_latency|max_tablet_compaction_score)'
+              regex: 'starrocks_fe_(routine_load_(rows|error_rows|receive_bytes|jobs)|query_latency_ms(_count|_sum)?|query_total|max_tablet_compaction_score)'
               action: keep
         - job_name: starrocks-be
-          scrape_interval: 5s
-          scrape_timeout: 4s
           fallback_scrape_protocol: PrometheusText0.0.4
           static_configs:
             - targets: ["starrocks:8040"]
           metric_relabel_configs:
             - source_labels: [__name__]
-              regex: 'starrocks_be_(compaction_bytes_total|process_mem_bytes|disks_data_used_capacity)'
+              regex: 'starrocks_be_(compaction_bytes_total|process_mem_bytes|disks_data_used_capacity|memtable_flush_disk_bytes_total|query_scan_(bytes|rows)|network_(receive|send)_bytes)'
               action: keep
+        - job_name: flink
+          static_configs:
+            - targets: ${env:FLINK_TARGETS}
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: 'flink_(jobmanager|taskmanager)_(Status_JVM_(CPU_Time|Memory_Heap_Used)|job_(lastCheckpointDuration|lastCheckpointSize|numberOfCompletedCheckpoints|numberOfFailedCheckpoints|task_(busyTimeMsPerSecond|backPressuredTimeMsPerSecond|numRecordsInPerSecond|numRecordsOutPerSecond)))'
+              action: keep
+            - action: labeldrop
+              regex: 'job_id|job_name|task_id|task_attempt_id|task_attempt_num|tm_id|host'
 processors:
   memory_limiter:
     check_interval: 1s
     limit_mib: 256
     spike_limit_mib: 64
+  transform:
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(attributes["usage_workspace"], "${env:USAGE_WORKSPACE}")
+          - set(attributes["component"], "FE") where resource.attributes["process.executable.name"] == "java"
+          - set(attributes["component"], "BE") where resource.attributes["process.executable.name"] == "starrocks_be"
   batch:
     timeout: 1s
 exporters:
@@ -39,6 +66,6 @@ exporters:
 service:
   pipelines:
     metrics:
-      receivers: [otlp, prometheus]
-      processors: [memory_limiter, batch]
+      receivers: [otlp, prometheus, hostmetrics]
+      processors: [memory_limiter, transform, batch]
       exporters: [otlp_http/lgtm]

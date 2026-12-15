@@ -1,6 +1,13 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+case "${1:-}" in
+    progress|grafana)
+        tool=$1
+        shift
+        exec "${USAGE_PYTHON:-python3}" "scripts/usage_${tool}.py" "$@"
+        ;;
+esac
 if [ -n "${USAGE_PYTHON:-}" ]; then
     exec "$USAGE_PYTHON" -m benchmarks.starrocks.usage "$@"
 fi

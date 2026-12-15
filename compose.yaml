@@ -1,4 +1,5 @@
-name: ${COMPOSE_PROJECT_NAME:-streaming-playground}
+# Persistent local development only. The benchmark runner uses compose.usage.yaml directly.
+name: streaming-playground-dev
 
 services:
   kafka:
@@ -27,7 +28,7 @@ services:
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_OPTS: -javaagent:/opt/kafka/jmx-exporter/jmx_prometheus_javaagent.jar=/opt/kafka/jmx-exporter/config.yaml
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -36,193 +37,70 @@ services:
       timeout: 5s
       retries: 30
       start_period: 15s
-    depends_on:
-      otel-collector:
-        condition: service_started
 
   kafka-init:
-    build:
-      context: .
-      dockerfile: infra/kafka/Dockerfile
-      args:
-        KAFKA_VERSION: ${KAFKA_VERSION:-4.3.1}
-        JMX_EXPORTER_VERSION: ${JMX_EXPORTER_VERSION:-1.6.0}
+    extends: {file: compose.usage.yaml, service: kafka-init}
     environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      KAFKA_OPTS: ""
-    volumes:
-      - ./infra/kafka/create-topics.sh:/opt/streaming-playground/create-topics.sh:ro
-    entrypoint: ["/bin/sh", "/opt/streaming-playground/create-topics.sh"]
-    depends_on:
-      kafka:
-        condition: service_healthy
-    restart: "no"
+      PARTITIONS: "3"
 
-  schema-registry:
+  registry:
+    extends: {file: compose.usage.yaml, service: registry}
     image: quay.io/apicurio/apicurio-registry:${APICURIO_VERSION:-3.3.0}
+    ports: !override ["127.0.0.1:${SCHEMA_REGISTRY_PORT:-8085}:8080"]
+
+  generator:
+    image: eclipse-temurin:21-jre
+    command: ["java", "-Xmx512m", "-cp", "/app/lib/*", "dev.streamingplayground.usage.GeneratorApplication"]
     environment:
-      APICURIO_STORAGE_KIND: kafkasql
-      APICURIO_KAFKASQL_BOOTSTRAP_SERVERS: kafka:29092
-    ports:
-      - "${SCHEMA_REGISTRY_PORT:-8085}:8080"
+      SERVER_ADDRESS: 0.0.0.0
+      USAGE_BOOTSTRAP: kafka:29092
+      USAGE_REGISTRY: http://registry:8080/apis/ccompat/v7
+      USAGE_TOPIC: usage.events.v1
+      USAGE_PARTITIONS: "3"
+    volumes:
+      - ./bin/dev/${DEV_GENERATOR_BUILD:-unbuilt}:/app/lib:ro
+    ports: ["127.0.0.1:${GENERATOR_PORT:-8090}:8090"]
     depends_on:
-      kafka-init:
-        condition: service_completed_successfully
+      registry: {condition: service_healthy}
     healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080"]
-      interval: 5s
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8090"]
+      interval: 3s
       timeout: 3s
       retries: 30
-      start_period: 20s
+
+  starrocks:
+    extends: {file: compose.usage.yaml, service: starrocks}
+    ports: !override
+      - "127.0.0.1:${STARROCKS_SQL_PORT:-9030}:9030"
+      - "127.0.0.1:${STARROCKS_FE_PORT:-8030}:8030"
+      - "127.0.0.1:${STARROCKS_BE_PORT:-8040}:8040"
+    volumes:
+      - fe-meta:/data/deploy/starrocks/fe/meta
+      - be-storage:/data/deploy/starrocks/be/storage
+
+  checkpoint-init:
+    extends: {file: compose.usage.yaml, service: checkpoint-init}
 
   jobmanager:
-    build:
-      context: .
-      dockerfile: infra/flink/Dockerfile
-      args:
-        FLINK_VERSION: ${FLINK_VERSION:-2.2.1}
-        MAVEN_VERSION: ${MAVEN_VERSION:-3.9.16}
-    command: jobmanager
-    environment:
-      FLINK_PROPERTIES: |
-        jobmanager.rpc.address: jobmanager
-        rest.bind-address: 0.0.0.0
-        parallelism.default: 1
-        state.checkpoints.dir: file:///opt/flink/checkpoints
-        execution.checkpointing.savepoint-dir: file:///opt/flink/savepoints
-        restart-strategy.type: fixed-delay
-        restart-strategy.fixed-delay.attempts: 3
-        restart-strategy.fixed-delay.delay: 5s
-        metrics.reporters: otel
-        metrics.reporter.otel.factory.class: org.apache.flink.metrics.otel.OpenTelemetryMetricReporterFactory
-        metrics.reporter.otel.exporter.endpoint: http://otel-collector:4318/v1/metrics
-        metrics.reporter.otel.exporter.protocol: HTTP
-        metrics.reporter.otel.service.name: flink-runtime
-        metrics.reporter.otel.service.version: ${FLINK_VERSION:-2.2.1}
-    ports:
-      - "${FLINK_UI_PORT:-8081}:8081"
-    volumes:
-      - flink-checkpoints:/opt/flink/checkpoints
-      - flink-savepoints:/opt/flink/savepoints
-    healthcheck:
-      test: ["CMD-SHELL", "curl --fail --silent http://localhost:8081/overview >/dev/null"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-      start_period: 15s
-    depends_on:
-      kafka-init:
-        condition: service_completed_successfully
-      schema-registry:
-        condition: service_healthy
-      otel-collector:
-        condition: service_started
+    extends: {file: compose.usage.yaml, service: jobmanager}
+    ports: !override ["127.0.0.1:${FLINK_UI_PORT:-8081}:8081"]
 
   taskmanager:
-    build:
-      context: .
-      dockerfile: infra/flink/Dockerfile
-      args:
-        FLINK_VERSION: ${FLINK_VERSION:-2.2.1}
-        MAVEN_VERSION: ${MAVEN_VERSION:-3.9.16}
-    command: taskmanager
-    environment:
-      FLINK_PROPERTIES: |
-        jobmanager.rpc.address: jobmanager
-        taskmanager.numberOfTaskSlots: 2
-        taskmanager.memory.process.size: 1400m
-        parallelism.default: 1
-        state.checkpoints.dir: file:///opt/flink/checkpoints
-        execution.checkpointing.savepoint-dir: file:///opt/flink/savepoints
-        restart-strategy.type: fixed-delay
-        restart-strategy.fixed-delay.attempts: 3
-        restart-strategy.fixed-delay.delay: 5s
-        metrics.reporters: otel
-        metrics.reporter.otel.factory.class: org.apache.flink.metrics.otel.OpenTelemetryMetricReporterFactory
-        metrics.reporter.otel.exporter.endpoint: http://otel-collector:4318/v1/metrics
-        metrics.reporter.otel.exporter.protocol: HTTP
-        metrics.reporter.otel.service.name: flink-runtime
-        metrics.reporter.otel.service.version: ${FLINK_VERSION:-2.2.1}
-    volumes:
-      - flink-checkpoints:/opt/flink/checkpoints
-      - flink-savepoints:/opt/flink/savepoints
-    depends_on:
-      jobmanager:
-        condition: service_healthy
-
-  job-submitter:
-    build:
-      context: .
-      dockerfile: infra/flink/Dockerfile
-      args:
-        FLINK_VERSION: ${FLINK_VERSION:-2.2.1}
-        MAVEN_VERSION: ${MAVEN_VERSION:-3.9.16}
-    command:
-      - /bin/sh
-      - -c
-      - >-
-        flink list -r |
-        grep -q 'ecommerce-order-analytics' ||
-        flink run -d
-        -c dev.streamingplayground.ecommerce.OrderAnalyticsJob
-        /opt/flink/usrlib/order-analytics.jar
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      SCHEMA_REGISTRY_URL: http://schema-registry:8080/apis/ccompat/v7
-      ORDERS_TOPIC: ecommerce.orders.v1
-      ANALYTICS_TOPIC: ecommerce.order-analytics.v1
-      DLQ_TOPIC: ecommerce.orders.dlq.v1
-      FLINK_PROPERTIES: |
-        jobmanager.rpc.address: jobmanager
-        rest.address: jobmanager
-    depends_on:
-      taskmanager:
-        condition: service_started
-      schema-registry:
-        condition: service_healthy
-    restart: "no"
-
-  order-generator:
-    build:
-      context: .
-      dockerfile: producers/order-generator-go/Dockerfile
-      args:
-        GO_VERSION: ${GO_VERSION:-1.26.5}
-    environment:
-      HTTP_ADDRESS: :8088
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      ORDERS_TOPIC: ecommerce.orders.v1
-      SCHEMA_REGISTRY_URL: http://schema-registry:8080/apis/ccompat/v7
-      AVRO_SCHEMA_PATH: /contracts/order-created-v1.avsc
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-      DEMO_SEED: 366
-    ports:
-      - "${ORDER_GENERATOR_PORT:-8088}:8088"
-    volumes:
-      - ./contracts/ecommerce:/contracts:ro
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://localhost:8088/health/live >/dev/null"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 5s
-    depends_on:
-      kafka-init:
-        condition: service_completed_successfully
-      schema-registry:
-        condition: service_healthy
-      otel-collector:
-        condition: service_started
+    extends: {file: compose.usage.yaml, service: taskmanager}
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:${OTEL_COLLECTOR_VERSION:-0.157.0}
-    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    command: ["--config=/etc/otelcol-contrib/config.yaml", "--set=receivers.otlp.protocols.grpc.endpoint=0.0.0.0:4317"]
+    pid: service:starrocks
+    cap_drop: [ALL]
+    environment:
+      USAGE_WORKSPACE: dev
+      FLINK_TARGETS: '["jobmanager:9249", "taskmanager:9249"]'
     volumes:
-      - ./infra/otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./infra/usage/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
     ports:
-      - "4317:4317"
-      - "4318:4318"
-      - "13133:13133"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     depends_on:
       observability:
         condition: service_healthy
@@ -230,13 +108,15 @@ services:
   observability:
     image: grafana/otel-lgtm:${OTEL_LGTM_VERSION:-0.27.1}
     environment:
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/custom/streaming-playground.json
+      GF_USERS_DEFAULT_THEME: light
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/custom/usage.json
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
-      - "9090:9090"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:9090:9090"
     volumes:
       - observability-data:/data
       - ./infra/grafana/dashboards/streaming-playground.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/streaming-playground.json:ro
+      - ./infra/grafana/dashboards/usage.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/usage.json:ro
       - ./infra/grafana/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/custom.yaml:ro
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://localhost:3000/api/health >/dev/null"]
@@ -251,18 +131,19 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
-      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8080/apis/ccompat/v7
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://registry:8080/apis/ccompat/v7
       DYNAMIC_CONFIG_ENABLED: "true"
     ports:
-      - "${KAFKA_UI_PORT:-8089}:8080"
+      - "127.0.0.1:${KAFKA_UI_PORT:-8089}:8080"
     depends_on:
       kafka-init:
         condition: service_completed_successfully
-      schema-registry:
+      registry:
         condition: service_healthy
 
 volumes:
+  checkpoints:
+  fe-meta:
+  be-storage:
   kafka-data:
-  flink-checkpoints:
-  flink-savepoints:
   observability-data:

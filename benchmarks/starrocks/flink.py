@@ -1,7 +1,5 @@
 """Submit and verify the isolated Java 21 Flink comparison job."""
 import json
-import os
-from pathlib import Path
 import re
 import secrets
 import subprocess
@@ -9,13 +7,12 @@ import time
 
 from kafka import KafkaConsumer, KafkaProducer, TopicPartition
 
-from benchmarks.starrocks import producer, stack
+from benchmarks.starrocks import build, producer, stack
 from benchmarks.starrocks.database import database, loading, query
 from benchmarks.starrocks.layouts import loader
 from benchmarks.starrocks.verification import truth
 
 LAYOUT = "usage_user_hourly"
-JAR = "jobs/flink/usage-aggregation-java/job_deploy.jar"
 MAIN = "dev.streamingplayground.usage.UsageAggregationJob"
 
 
@@ -36,25 +33,26 @@ def _running(state, job_id):
             and all(v["status"] == "RUNNING" for v in details["vertices"]))
 
 
-def submit(state, flush_s, checkpoint_s):
+def submit(state, flush_s, checkpoint_s, *, plan=None, jar=None, directory=None):
     """Starts from earliest, so run only on an isolated topic pair."""
     if state["profile"] != "local-flink":
         raise ValueError("Flink needs a local-flink workspace")
-    subprocess.run([os.environ.get("BAZEL", "bazel"), "build",
-                    "//jobs/flink/usage-aggregation-java:job_deploy.jar"], check=True)
-    _compose(state, "cp", str((Path("bazel-bin") / JAR).resolve()), "jobmanager:/tmp/usage.jar")
+    jar = jar or build.artifact("jobs/flink/usage-aggregation-java", "job_deploy.jar")
+    _compose(state, "cp", str(jar), "jobmanager:/tmp/usage.jar")
     for service in ("jobmanager", "taskmanager"):
         version = _compose(state, "exec", "-T", service, "java", "--version")
         if not re.search(r"\b21\.", version):
             raise RuntimeError(f"{service} JVM is not Java 21: {version}")
     run = secrets.token_hex(10)
+    outputs = plan.args() if plan else ["--output-topic", stack.DELTA]
+    args = ["--bootstrap", "kafka:29092", "--registry", "http://registry:8080" + stack.REGISTRY,
+            "--topic", stack.RAW, *outputs, "--run-id", run,
+            "--flush-ms", str(round(flush_s * 1000)), "--checkpoint-ms", str(round(checkpoint_s * 1000))]
+    if directory:
+        (directory / "flink-args.json").write_text(json.dumps(args, indent=2))
     try:
         output = _compose(state, "exec", "-T", "jobmanager", "flink", "run", "-d",
-                          "-c", MAIN, "/tmp/usage.jar", "--bootstrap", "kafka:29092",
-                          "--registry", "http://registry:8080" + stack.REGISTRY,
-                          "--topic", stack.RAW, "--output-topic", stack.DELTA,
-                          "--run-id", run, "--flush-ms", str(round(flush_s * 1000)),
-                          "--checkpoint-ms", str(round(checkpoint_s * 1000)))
+                          "-c", MAIN, "/tmp/usage.jar", *args)
     except subprocess.CalledProcessError as error:
         raise RuntimeError(f"Flink submission failed: {error.stdout} {error.stderr}") from error
     match = re.search(r"JobID\s+([a-f0-9]{32})", output)
@@ -66,6 +64,15 @@ def submit(state, flush_s, checkpoint_s):
         details = _rest(state, "/jobs/" + job_id)
         if details["name"] != "usage-aggregation-" + run:
             raise RuntimeError("Unexpected Flink job")
+        if directory:
+            (directory / "flink-graph.json").write_text(json.dumps(details, indent=2))
+        if plan:
+            graph = " ".join(v["name"] for v in details["vertices"])
+            for branch in ("hourly", "daily"):
+                expected = branch == "hourly" or bool(plan.daily_topic)
+                for op in ("deltas", "output"):
+                    if (f"usage-{branch}-{op}" in graph) != expected:
+                        raise RuntimeError(f"unexpected {branch} branch in {graph}")
         state["flink_flush_s"] = flush_s
         return job_id
     except BaseException:
@@ -106,7 +113,7 @@ def _consumer(state, topic):
 
 
 def _fresh(state):
-    for topic in (stack.RAW, stack.DELTA):
+    for topic in ([stack.RAW, stack.DELTA, stack.DAILY] if state.get("daily") else [stack.RAW, stack.DELTA]):
         consumer, partitions = _consumer(state, topic)
         try:
             if any(consumer.end_offsets(partitions).values()):
@@ -168,7 +175,9 @@ def recover(state, root, case):
 
     _fresh(state)
     root.mkdir(parents=True, exist_ok=True)
-    job_id = submit(state, 1, 15)
+    from benchmarks.starrocks.experiments.user_daily_strategy import FlinkPlan
+    plan = FlinkPlan(daily_topic=stack.DAILY) if state.get("daily") else None
+    job_id = submit(state, 1, 15, plan=plan, directory=root)
     try:
         prior, restored, emitted = _restart_after_emit(state, job_id, root)
         with database(state) as (conn, name):
@@ -187,6 +196,18 @@ def recover(state, root, case):
                 delta = truth.verify(conn, name, LAYOUT, events)
                 if query(conn, f"SELECT usage_units FROM {name}.{LAYOUT}") != ((12,),):
                     raise AssertionError("Expected one row totalling 12 usage units")
+        if plan:
+            from benchmarks.starrocks import daily_sql
+            cfg = state["daily_config"]
+            with database(state) as (conn, name):
+                daily_sql.setup(conn, state, name, cfg)
+                try:
+                    loader.wait(conn, name, LAYOUT, len(events))
+                    loader.wait(conn, name, "usage_user_daily", len(events))
+                    recovery = daily_sql.verify(conn, name, cfg, lambda: iter(events))
+                finally:
+                    for layout in (LAYOUT, "usage_user_daily"):
+                        loader.stop(conn, name, layout)
     finally:
         cancel(state, job_id)
     direct = root / "direct"
@@ -206,6 +227,8 @@ def recover(state, root, case):
              "event_times_ms": [event["occurredAt"] for event in events],
              "visible_progress": progress["progress"], "totals": delta,
              "transactions": _abort_fixture(state, emitted.value, emitted.partition), "read_committed": True}
+    if plan:
+        proof["dual_output"] = recovery
     if case == "end-to-end":
         proof["malformed"] = negative(state, root / "invalid")
     (root / "proof.json").write_text(json.dumps(proof))

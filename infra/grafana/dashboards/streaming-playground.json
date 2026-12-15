@@ -7,52 +7,22 @@
   "panels": [
     {
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
-      "id": 1,
-      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
-      "targets": [{"expr": "sum(rate(order_generator_orders_published_total[1m]))", "legendFormat": "orders/s", "refId": "A"}],
-      "title": "Order publish rate",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
-      "id": 2,
-      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
-      "targets": [{"expr": "histogram_quantile(0.95, sum by (le) (rate(order_generator_kafka_publish_duration_seconds_bucket[5m])))", "legendFormat": "p95", "refId": "A"}],
-      "title": "Kafka publish latency",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
       "fieldConfig": {"defaults": {}, "overrides": []},
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0},
       "id": 3,
       "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
       "targets": [{"expr": "sum(rate(kafka_server_brokertopicmetrics_MessagesInPerSec_total[1m]))", "legendFormat": "messages/s", "refId": "A"}],
       "title": "Kafka messages in",
       "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "fieldConfig": {"defaults": {}, "overrides": []},
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "id": 4,
-      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
-      "targets": [{"expr": "sum({service_name=~\"flink.*\"})", "legendFormat": "Flink metric points", "refId": "A"}],
-      "title": "Flink telemetry explorer",
-      "type": "timeseries"
     }
   ],
   "schemaVersion": 41,
-  "tags": ["kafka", "flink", "opentelemetry"],
+  "tags": ["kafka", "opentelemetry"],
   "templating": {"list": []},
   "time": {"from": "now-15m", "to": "now"},
   "timezone": "browser",
   "title": "Streaming Playground Overview",
   "uid": "streaming-playground",
-  "version": 1
+  "version": 2
 }
 

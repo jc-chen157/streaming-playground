@@ -1,0 +1,13 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+
+py_binary(
+    name = "dev",
+    srcs = ["dev.py"],
+    deps = ["//benchmarks/starrocks:core", "@pip//pymysql"],
+)
+
+py_test(
+    name = "dev_test",
+    srcs = ["dev.py", "dev_test.py"],
+    deps = ["//benchmarks/starrocks:core", "@pip//pymysql"],
+)

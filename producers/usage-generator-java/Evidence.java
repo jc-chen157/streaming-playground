@@ -19,6 +19,8 @@ import org.apache.avro.Schema;
 import org.apache.avro.SchemaNormalization;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.Metric;
+import org.apache.kafka.common.MetricName;
 
 /** Evidence is written in submission order, even when callbacks across partitions reorder. */
 final class Evidence implements AutoCloseable {
@@ -42,12 +44,17 @@ final class Evidence implements AutoCloseable {
         }
     }
 
-    void submitted(UsageEventV1 event, int partition, boolean probe) throws IOException {
+    static Map<String, Object> fields(UsageEventV1 event) {
         var row = new LinkedHashMap<String, Object>();
         for (Schema.Field field : event.getSchema().getFields()) {
             Object value = event.get(field.pos());
             row.put(field.name(), value instanceof Instant time ? time.toEpochMilli() : value);
         }
+        return row;
+    }
+
+    void submitted(UsageEventV1 event, int partition, boolean probe) throws IOException {
+        var row = fields(event);
         events.write(json.writeValueAsString(row));
         events.newLine();
         if (first) {
@@ -68,6 +75,11 @@ final class Evidence implements AutoCloseable {
 
     void acknowledged(ProducerRecord<byte[], byte[]> sent, RecordMetadata ack, long sourceOffset)
             throws IOException {
+        acknowledged(sent, ack, sourceOffset, -1);
+    }
+
+    void acknowledged(ProducerRecord<byte[], byte[]> sent, RecordMetadata ack, long sourceOffset,
+                      long latencyNanos) throws IOException {
         int partition = ack.partition();
         Range range = ranges.get(partition);
         if (range.count > 0 && ack.offset() != range.end) {
@@ -83,9 +95,23 @@ final class Evidence implements AutoCloseable {
         update(range.wire, sent.value());
         records.write(json.writeValueAsString(Map.of(
                 "partition", partition, "offset", ack.offset(), "timestamp", ack.timestamp(),
+                "ack_latency_ns", latencyNanos, "payload_bytes", sent.key().length + sent.value().length,
                 "source_offset", sourceOffset < 0 ? ack.offset() : sourceOffset,
                 "key", sent.key(), "value", sent.value(), "headers", List.of())));
         records.newLine();
+    }
+
+    void snapshot(Map<MetricName, ? extends Metric> metrics, long submitted) throws IOException {
+        var counters = new LinkedHashMap<String, Object>();
+        for (var entry : metrics.entrySet()) {
+            var name = entry.getKey();
+            if (entry.getValue().metricValue() instanceof Number value && Double.isFinite(value.doubleValue())) {
+                counters.put(name.group() + "." + name.name() + name.tags(), value);
+            }
+        }
+        var sample = Map.of("time_ms", System.currentTimeMillis(), "submitted", submitted, "metrics", counters);
+        Files.writeString(dir.resolve("metrics.jsonl"), json.writeValueAsString(sample) + "\n",
+                StandardOpenOption.APPEND, StandardOpenOption.CREATE);
     }
 
     void seal(String topic, int schemaId, long count, long elapsedNanos) throws IOException {

@@ -1,0 +1,15 @@
+load("@rules_java//java:defs.bzl", "java_binary")
+
+filegroup(
+    name = "sources",
+    srcs = glob(["*.java"]) + ["BUILD.bazel"],
+    visibility = ["//benchmarks/starrocks_only:__pkg__"],
+)
+
+java_binary(
+    name = "generator",
+    srcs = ["Generator.java", "Usage.java"],
+    jvm_flags = ["-Xmx512m"],
+    main_class = "dev.streamingplayground.starrocksonly.Generator",
+    visibility = ["//benchmarks/starrocks_only:__pkg__"],
+)

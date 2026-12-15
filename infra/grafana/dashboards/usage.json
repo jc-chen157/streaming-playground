@@ -6,23 +6,139 @@
   "graphTooltip": 1,
   "panels": [
     {
-      "id": 1,
-      "title": "Producer rate",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "producer_eps",
-          "legendFormat": "events/s",
-          "refId": "A"
-        }
-      ],
+      "id": 11,
+      "title": "StarRocks CPU · selected range",
+      "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "targets": [
+        {
+          "expr": "sum(increase(process_cpu_time_seconds_total{usage_workspace=\"$workspace\",state=~\"system|user\"}[$__range]))",
+          "legendFormat": "FE + BE",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "suffix: core-s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "description": "Estimated from five-second samples across the selected time range, including background work. Select one active interval with at least two samples per process."
+    },
+    {
+      "id": 12,
+      "title": "Flink CPU · selected range",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(increase({__name__=~\"flink_(jobmanager|taskmanager)_Status_JVM_CPU_Time\",usage_workspace=\"$workspace\"}[$__range])) / 1e9",
+          "legendFormat": "JM + TM",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: core-s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "description": "Estimated from five-second samples across the selected time range, including background work. Select one active interval with at least two samples per process."
+    },
+    {
+      "id": 13,
+      "title": "StarRocks scans · selected range",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(starrocks_be_query_scan_bytes_total{usage_workspace=\"$workspace\"}[$__range]))",
+          "legendFormat": "Scanned",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "description": "BE scan volume for all queries, including probes and verification."
+    },
+    {
+      "id": 14,
+      "title": "CPU by engine",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(process_cpu_time_seconds_total{usage_workspace=\"$workspace\",state=~\"system|user\"}[20s]))",
+          "legendFormat": "StarRocks",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "sum(rate({__name__=~\"flink_(jobmanager|taskmanager)_Status_JVM_CPU_Time\",usage_workspace=\"$workspace\"}[20s])) / 1e9",
+          "legendFormat": "Flink",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: cores",
+          "min": 0
         },
         "overrides": []
       },
@@ -30,33 +146,39 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 0
+        "y": 4
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
-      }
+      },
+      "description": "20-second rolling average. One core means one CPU-second per second. Kafka and monitoring are excluded."
     },
     {
-      "id": 2,
-      "title": "Kafka lag",
+      "id": 15,
+      "title": "StarRocks CPU by process",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "lag_offsets",
-          "legendFormat": "offsets",
-          "refId": "A"
-        }
-      ],
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "targets": [
+        {
+          "expr": "sum by (component) (rate(process_cpu_time_seconds_total{usage_workspace=\"$workspace\",state=~\"system|user\"}[20s]))",
+          "legendFormat": "{{component}}",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "suffix: cores",
+          "min": 0
         },
         "overrides": []
       },
@@ -64,119 +186,68 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 0
+        "y": 4
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
-      }
+      },
+      "description": "FE is the Java frontend. BE is the native backend. Includes ingestion, reads and compaction."
     },
     {
-      "id": 3,
-      "title": "Client query time",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "query_ms",
-          "legendFormat": "observed",
-          "refId": "A"
-        }
-      ],
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms"
-        },
-        "overrides": []
-      },
+      "id": 40,
+      "type": "row",
+      "title": "StarRocks • SQL and scans",
+      "collapsed": false,
       "gridPos": {
-        "h": 7,
-        "w": 12,
         "x": 0,
-        "y": 7
+        "y": 11,
+        "w": 24,
+        "h": 1
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "panels": []
     },
     {
-      "id": 4,
-      "title": "Producer to visible",
+      "id": 16,
+      "title": "Query throughput",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "probe_ms",
-          "legendFormat": "probe",
-          "refId": "A"
-        }
-      ],
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "targets": [
+        {
+          "expr": "rate(starrocks_fe_query_total{usage_workspace=\"$workspace\"}[20s])",
+          "legendFormat": "Queries/s",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms"
+          "unit": "qps",
+          "min": 0
         },
         "overrides": []
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
-        "x": 12,
-        "y": 7
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 5,
-      "title": "Routine Load throughput",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "sum(rate({__name__=~\"starrocks_fe_routine_load_rows(_total)?\"}[1m]))",
-          "legendFormat": "rows/s",
-          "refId": "A"
-        },
-        {
-          "expr": "sum(rate({__name__=~\"starrocks_fe_routine_load_error_rows(_total)?\"}[1m]))",
-          "legendFormat": "rejected/s",
-          "refId": "B"
-        }
-      ],
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 7,
-        "w": 12,
+        "w": 8,
         "x": 0,
-        "y": 14
+        "y": 12
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
       }
     },
@@ -184,72 +255,273 @@
       "id": 6,
       "title": "StarRocks query latency",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "starrocks_fe_query_latency{type=\"95_quantile\"}",
-          "legendFormat": "p95",
-          "refId": "A"
-        },
-        {
-          "expr": "starrocks_fe_query_latency{type=\"99_quantile\"}",
-          "legendFormat": "p99",
-          "refId": "B"
-        }
-      ],
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "targets": [
+        {
+          "expr": "starrocks_fe_query_latency_ms{usage_workspace=\"$workspace\",quantile=\"0.95\"}",
+          "legendFormat": "p95",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "starrocks_fe_query_latency_ms{usage_workspace=\"$workspace\",quantile=\"0.99\"}",
+          "legendFormat": "p99",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms"
+          "unit": "ms",
+          "min": 0
         },
         "overrides": []
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
-        "x": 12,
-        "y": 14
+        "w": 8,
+        "x": 8,
+        "y": 12
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Frontend summary across all queries, including monitoring queries."
+    },
+    {
+      "id": 17,
+      "title": "Scan throughput",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(starrocks_be_query_scan_bytes_total{usage_workspace=\"$workspace\"}[20s])",
+          "legendFormat": "Scanned",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 12
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
       }
+    },
+    {
+      "id": 41,
+      "type": "row",
+      "title": "StarRocks • ingestion and storage",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 5,
+      "title": "Routine Load throughput",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(starrocks_fe_routine_load_rows_total{usage_workspace=\"$workspace\"}[20s])",
+          "legendFormat": "Loaded rows/s",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "rate(starrocks_fe_routine_load_error_rows_total{usage_workspace=\"$workspace\"}[20s])",
+          "legendFormat": "Error rows/s",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 20
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Flink loads aggregated deltas. Direct loads original events."
+    },
+    {
+      "id": 18,
+      "title": "Write throughput",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(starrocks_fe_routine_load_receive_bytes_total{usage_workspace=\"$workspace\"}[20s])",
+          "legendFormat": "Routine Load input",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "rate(starrocks_be_memtable_flush_disk_bytes_total{usage_workspace=\"$workspace\"}[20s])",
+          "legendFormat": "Memtable flush",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 20
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "title": "StarRocks network",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(starrocks_be_network_receive_bytes_total{usage_workspace=\"$workspace\",device!=\"lo\"}[20s]))",
+          "legendFormat": "Received",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "sum(rate(starrocks_be_network_send_bytes_total{usage_workspace=\"$workspace\",device!=\"lo\"}[20s]))",
+          "legendFormat": "Sent",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 20
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Non-loopback interfaces in the shared FE and BE network namespace."
     },
     {
       "id": 7,
       "title": "Compaction pressure",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "starrocks_fe_max_tablet_compaction_score",
-          "legendFormat": "max tablet score",
-          "refId": "A"
-        }
-      ],
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "targets": [
+        {
+          "expr": "starrocks_fe_max_tablet_compaction_score{usage_workspace=\"$workspace\"}",
+          "legendFormat": "Highest tablet score",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0
         },
         "overrides": []
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
+        "w": 8,
         "x": 0,
-        "y": 21
+        "y": 27
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
       }
     },
@@ -257,67 +529,38 @@
       "id": 8,
       "title": "Compaction writes",
       "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "sum by (type) (rate(starrocks_be_compaction_bytes_total[1m]))",
+          "expr": "sum by (type) (rate(starrocks_be_compaction_bytes_total{usage_workspace=\"$workspace\"}[20s]))",
           "legendFormat": "{{type}}",
-          "refId": "A"
+          "refId": "A",
+          "interval": "1s"
         }
       ],
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
       "fieldConfig": {
         "defaults": {
-          "unit": "Bps"
+          "unit": "Bps",
+          "min": 0
         },
         "overrides": []
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
-        "x": 12,
-        "y": 21
+        "w": 8,
+        "x": 8,
+        "y": 27
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 9,
-      "title": "Backend memory",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "starrocks_be_process_mem_bytes",
-          "legendFormat": "process",
-          "refId": "A"
-        }
-      ],
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes"
         },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 7,
-        "w": 12,
-        "x": 0,
-        "y": 28
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+        "tooltip": {
+          "mode": "multi"
         }
       }
     },
@@ -325,20 +568,106 @@
       "id": 10,
       "title": "Backend data on disk",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "sum(starrocks_be_disks_data_used_capacity)",
-          "legendFormat": "data",
-          "refId": "A"
-        }
-      ],
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "targets": [
+        {
+          "expr": "sum(starrocks_be_disks_data_used_capacity{usage_workspace=\"$workspace\"})",
+          "legendFormat": "Stored",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 27
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "StarRocks memory",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "process_memory_usage_bytes{usage_workspace=\"$workspace\"}",
+          "legendFormat": "{{component}} RSS",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "starrocks_be_process_mem_bytes{usage_workspace=\"$workspace\"}",
+          "legendFormat": "BE tracked",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "Rows scanned",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(starrocks_be_query_scan_rows_total{usage_workspace=\"$workspace\"}[20s])",
+          "legendFormat": "Rows/s",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
         },
         "overrides": []
       },
@@ -346,24 +675,575 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 28
+        "y": 34
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
         }
       }
+    },
+    {
+      "id": 42,
+      "type": "row",
+      "title": "Flink • local-flink workspaces",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 21,
+      "title": "Flink CPU by process",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(flink_jobmanager_Status_JVM_CPU_Time{usage_workspace=\"$workspace\"}[20s]) / 1e9",
+          "legendFormat": "JobManager",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "rate(flink_taskmanager_Status_JVM_CPU_Time{usage_workspace=\"$workspace\"}[20s]) / 1e9",
+          "legendFormat": "TaskManager",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: cores",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 42
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "JVM process CPU time is cumulative in nanoseconds."
+    },
+    {
+      "id": 22,
+      "title": "Flink heap in use",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "flink_jobmanager_Status_JVM_Memory_Heap_Used{usage_workspace=\"$workspace\"}",
+          "legendFormat": "JobManager",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "flink_taskmanager_Status_JVM_Memory_Heap_Used{usage_workspace=\"$workspace\"}",
+          "legendFormat": "TaskManager",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 42
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "title": "Busy and backpressured time",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max by (task_name) (flink_taskmanager_job_task_busyTimeMsPerSecond{usage_workspace=\"$workspace\"})",
+          "legendFormat": "{{task_name}} · busy",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "max by (task_name) (flink_taskmanager_job_task_backPressuredTimeMsPerSecond{usage_workspace=\"$workspace\"})",
+          "legendFormat": "{{task_name}} · backpressured",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 49
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Milliseconds per second for the busiest subtask of each task. Busy time includes waits."
+    },
+    {
+      "id": 24,
+      "title": "Task throughput",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (task_name) (flink_taskmanager_job_task_numRecordsInPerSecond{usage_workspace=\"$workspace\"})",
+          "legendFormat": "{{task_name}} · In",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "sum by (task_name) (flink_taskmanager_job_task_numRecordsOutPerSecond{usage_workspace=\"$workspace\"})",
+          "legendFormat": "{{task_name}} · Out",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 49
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Records crossing task boundaries per second. Chained operators may have no network input or output."
+    },
+    {
+      "id": 25,
+      "title": "Last checkpoint duration",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "flink_jobmanager_job_lastCheckpointDuration{usage_workspace=\"$workspace\"} >= 0",
+          "legendFormat": "Duration",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 56
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "title": "Last checkpoint size",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "flink_jobmanager_job_lastCheckpointSize{usage_workspace=\"$workspace\"} >= 0",
+          "legendFormat": "Size",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 56
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "title": "Checkpoint counts",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "flink_jobmanager_job_numberOfCompletedCheckpoints{usage_workspace=\"$workspace\"}",
+          "legendFormat": "Completed",
+          "refId": "A",
+          "interval": "1s"
+        },
+        {
+          "expr": "flink_jobmanager_job_numberOfFailedCheckpoints{usage_workspace=\"$workspace\"}",
+          "legendFormat": "Failed",
+          "refId": "B",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 56
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 43,
+      "type": "row",
+      "title": "Experiment runner • sampled observations",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 1,
+      "title": "Producer rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "producer_eps{usage_workspace=\"$workspace\"}",
+          "legendFormat": "Events/s",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 64
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "One run average emitted after the producer finishes."
+    },
+    {
+      "id": 2,
+      "title": "Routine Load lag",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "lag_offsets{usage_workspace=\"$workspace\"}",
+          "legendFormat": "Offsets",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 64
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Lag on the topic consumed by StarRocks. The Flink path uses the delta topic."
+    },
+    {
+      "id": 3,
+      "title": "Client query time",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "query_ms{usage_workspace=\"$workspace\"}",
+          "legendFormat": "Observed",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 71
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Sampled client time through the last row."
+    },
+    {
+      "id": 4,
+      "title": "Producer to visible",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max_over_time(probe_ms{usage_workspace=\"$workspace\"}[1s])",
+          "legendFormat": "Probe",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 71
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Slowest probe per second, including the polling interval."
+    },
+    {
+      "id": 28,
+      "title": "Scrape health",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "up{usage_workspace=\"$workspace\"}",
+          "legendFormat": "{{job}} · {{instance}}",
+          "refId": "A",
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 78
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "1 = reachable, 0 = scrape failed. Missing data can indicate a stopped workspace."
     }
   ],
   "refresh": "5s",
   "schemaVersion": 41,
   "tags": [
     "usage",
-    "starrocks"
+    "starrocks",
+    "flink"
   ],
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "workspace",
+        "label": "Workspace",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": "label_values(up{job=\"starrocks-be\"}, usage_workspace)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
   },
   "time": {
     "from": "now-15m",
@@ -372,5 +1252,5 @@
   "timezone": "utc",
   "title": "StarRocks usage experiments",
   "uid": "starrocks-usage",
-  "version": 1
+  "version": 2
 }

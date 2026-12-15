@@ -1,0 +1,29 @@
+# Copy this file or remove any setting to inherit its Python default.
+experiment: user-daily-strategy
+strategies: [query_time, flink_daily, sync_rollup, async_mv]
+blocks: 4
+cpus: 4
+memory_gib: 8
+buckets: 4
+refresh_s: 30
+parallelism: 1
+flush_s: 10
+checkpoint_s: 5
+batch_s: 5
+seed: 366
+companies: 2
+organizations_per_company: 3
+users_per_organization: 10
+distribution: uniform
+feature_density: 0.2
+meters: [api_requests, storage_byte_seconds, egress_bytes]
+partitions: 3
+rate_eps: 1000
+warmup_s: 60
+ingest_s: 120
+measure_s: 180
+drain_timeout_s: 180
+sample_s: 5
+qps: 5
+clients: 1
+projection: narrow

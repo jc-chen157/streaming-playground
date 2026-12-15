@@ -14,14 +14,14 @@ class LoadError(RuntimeError):
     pass
 
 
-def _job(database, layout):
+def job_name(database, layout):
     table_name(database, layout)
     suffix = hashlib.sha256(f"{database}.{layout}".encode()).hexdigest()[:20]
     return f"load_{layout}_{suffix}"
 
 
 def _label(database, layout):
-    return f"{identifier(database)}.{identifier(_job(database, layout))}"
+    return f"{identifier(database)}.{identifier(job_name(database, layout))}"
 
 
 def _properties(items):
@@ -29,8 +29,9 @@ def _properties(items):
     return ",\n  ".join(f'"{key}" = \'{value}\'' for key, value in items.items())
 
 
-def routine_load(database, layout, topic, brokers, registry, starts, *, delta=False, batch_s=5):
-    job = _job(database, layout)
+def routine_load(database, layout, topic, brokers, registry, starts, *, delta=False, batch_s=5,
+                 concurrency=None, include_day=False):
+    job = job_name(database, layout)
     if (not re.fullmatch(r"[a-zA-Z0-9._-]+", topic)
             or not re.fullmatch(r"[a-zA-Z0-9.,:_\[\]-]+", brokers)
             or not re.fullmatch(r"https?://[a-zA-Z0-9.:_\[\]/-]+", registry)):
@@ -40,7 +41,7 @@ def routine_load(database, layout, topic, brokers, registry, starts, *, delta=Fa
     if not starts or any(type(v) is not int or v < 0 for pair in starts.items() for v in pair):
         raise ValueError("Provide explicit nonnegative integer partition starts")
 
-    names, columns = projection(layout, delta=delta)
+    names, columns = projection(layout, delta=delta, include_day=include_day)
     load = {
         "format": "avro",
         "jsonpaths": json.dumps(["$." + k for k in names], separators=(",", ":")),
@@ -49,6 +50,10 @@ def routine_load(database, layout, topic, brokers, registry, starts, *, delta=Fa
         "strict_mode": "true",
         "max_batch_interval": batch_s,
     }
+    if concurrency is not None:
+        if type(concurrency) is not int or concurrency < 1:
+            raise ValueError("Routine Load concurrency must be positive")
+        load["desired_concurrent_number"] = concurrency
     partitions = sorted(starts)
     kafka = {
         "kafka_broker_list": brokers,

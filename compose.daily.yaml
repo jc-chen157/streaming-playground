@@ -1,0 +1,31 @@
+# Used only by the daily benchmark. All published ports are allocated by stack.py.
+services:
+  starrocks:
+    cpus: ${DAILY_CPUS:?}
+    mem_limit: ${DAILY_MEMORY_GIB:?}g
+    command:
+      - /bin/bash
+      - -ec
+      - |
+        sed -i 's/-Xmx[0-9]*m/-Xmx${DAILY_FE_MB:?}m/g' starrocks/fe/conf/fe.conf
+        echo 'mem_limit = ${DAILY_BE_BYTES:?}' >> starrocks/be/conf/be.conf
+        exec ./entrypoint.sh
+  kafka:
+    image: usage-daily-kafka:4.3.1
+    build:
+      context: .
+      dockerfile: infra/kafka/Dockerfile
+    environment:
+      KAFKA_OPTS: -javaagent:/opt/kafka/jmx-exporter/jmx_prometheus_javaagent.jar=9404:/opt/kafka/jmx-exporter/daily.yaml
+    healthcheck:
+      test: ["CMD-SHELL", "KAFKA_OPTS= /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list >/dev/null"]
+    volumes:
+      - ./infra/usage/kafka-metrics.yaml:/opt/kafka/jmx-exporter/daily.yaml:ro
+    ports: ["127.0.0.1:${USAGE_JMX_PORT:?}:9404"]
+  kafka-init:
+    environment:
+      DAILY_TOPIC: ${DAILY_TOPIC:-}
+  jobmanager:
+    ports: ["127.0.0.1:${USAGE_JM_PORT:?}:9249"]
+  taskmanager:
+    ports: ["127.0.0.1:${USAGE_TM_PORT:?}:9249"]

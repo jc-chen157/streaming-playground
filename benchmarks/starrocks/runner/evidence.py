@@ -66,9 +66,10 @@ def study_path(name):
 def source(snapshot=None):
     """Capture relevant code only. Never archive the worktree or a user's .env."""
     paths = [
-        "benchmarks/starrocks", "contracts/usage", "producers/usage-generator-java",
+        "benchmarks/starrocks", "schemas/usage", "producers/usage-generator-java",
         "jobs/flink/usage-aggregation-java", "scripts/usage", "infra/usage", "infra/starrocks",
-        "compose.usage.yaml", "compose.telemetry.yaml", "infra/grafana/provisioning.yaml",
+        "scripts/BUILD.bazel", "scripts/usage_progress.py", "scripts/usage_grafana.py",
+        "compose.usage.yaml", "compose.daily.yaml", "infra/kafka/Dockerfile", "infra/kafka/jmx-exporter.yaml", "compose.telemetry.yaml", "compose.grafana.yaml", "infra/grafana/provisioning.yaml",
         "infra/grafana/dashboards/usage.json", "MODULE.bazel", "MODULE.bazel.lock", "requirements.lock",
         ".bazelversion", ".bazelrc", "BUILD.bazel", "maven_install.json",
         *sorted(Path(".").glob("*.bzl")),

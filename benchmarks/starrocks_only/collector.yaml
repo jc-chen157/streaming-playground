@@ -1,0 +1,18 @@
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.157.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    pid: service:starrocks
+    depends_on:
+      starrocks:
+        condition: service_healthy
+    cap_drop: [ALL]
+    environment:
+      USAGE_WORKSPACE: ${SR02_WORKSPACE:?}
+    volumes:
+      - ./grafana/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    networks: [default, monitoring]
+networks:
+  monitoring:
+    external: true
+    name: sr02-monitor_default

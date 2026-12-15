@@ -16,39 +16,48 @@ Kafka deltas -> StarRocks: committed
 StarRocks -> Python: SQL
 ```
 
-Run one path at a time with fresh destinations. Apicurio serves the writer schema. StarRocks Routine Load reads Kafka in both paths. The Python client compares the result with an independent calculation over the input.
+Local development runs both paths on the same input. Experiments run one path at a time with fresh destinations. Apicurio serves the writer schema. StarRocks Routine Load reads Kafka in both paths. The Python client compares the result with an independent calculation over the input.
 
 ## What we store {span=2}
 | Stage | Contents |
 |---|---|
-| Raw event | 9 core fields, 100 flags and 100 numbers |
+| Raw event | 12 shared fields plus 50 fields per meter, 162 in total |
+| API | Successful calls in one batch |
+| Storage | Object size in bytes multiplied by seconds held |
+| Data transfer | Outbound payload bytes, excluding retries |
 | User per hour | Company, organization, user, meter and UTC hour |
 | 102 sums | Event count, units, 50 flag counts and 50 increments |
-| Raw only | 50 diagnostic flags and 50 snapshots |
+| User peaks | Largest single increment, round-trip time and queue depth |
+| Fixed per user | Creation time, signup region and signup channel |
+| Raw only | 48 details about the calls, storage sample or transfer |
 
-The catalog has 12 layouts. Each of user, organization and company has ten-minute, hourly, daily and lifetime versions. Organization reads use organization tables. A flag count answers how many events used a feature. It cannot recover the units associated with those events.
+One event carries one meter. Unrelated fields stay at their defaults. The catalog has 12 layouts. Each of user, organization and company has ten-minute, hourly, daily and lifetime versions. Organization reads use organization tables. A batch of eight cached calls contributes one event and eight requests.
 
 ## Late usage {span=1}
 ```timeline v
-09:03 | A user consumes 10 units
+09:03 | A user makes 10 API calls
 Flush | Flink emits an increment of 10
 Late | The 09:01 event adds 2 units
-Result | The 09:00 bucket holds 12 units
+Result | The 09:00 bucket holds 12 calls with a peak batch of 10
 ```
 
-Flink clears emitted increments. Flink commits Kafka transactions after a successful checkpoint. The smoke check restarts a worker before a checkpoint and verifies the final total.
+Flink clears emitted increments. Flink commits Kafka transactions after a successful checkpoint. The isolated recovery check restarts a worker before a checkpoint and verifies the final total.
 
 ## Start locally {span=3}
-Use Docker Compose and Bazelisk. Bazel builds the Java 21 simulator, Flink job and Python 3.12 client. Run from the checkout root. The first command only validates the four planned trials. Each check creates an isolated workspace and removes its containers afterward.
+Run `make up` once from the checkout root. The stack starts in the background. Open the [generator](http://127.0.0.1:8090/) and start a run. Follow the [Kafka topics](http://127.0.0.1:8089/), [Flink job](http://127.0.0.1:8081/) and [Grafana metrics](http://127.0.0.1:3000/d/starrocks-usage/starrocks-usage-experiments?var-workspace=dev).
 
-```bash
-./scripts/usage plan benchmarks/starrocks/experiments/user-hourly.yaml
-./scripts/usage check --case direct --profile local
-./scripts/usage check --case runner --profile local
-./scripts/usage check --case end-to-end --profile local-flink
+Use `make sql` to inspect the results after both paths drain. Compare each meter separately.
+
+```sql
+SELECT 'direct' AS path, meter_id, SUM(event_count) AS events, SUM(usage_units) AS units
+FROM usage_direct.usage_user_hourly GROUP BY meter_id
+UNION ALL
+SELECT 'flink', meter_id, SUM(event_count), SUM(usage_units)
+FROM usage_flink.usage_user_hourly GROUP BY meter_id
+ORDER BY meter_id, path;
 ```
 
-For a live dashboard, run `USAGE_GRAFANA=1 ./scripts/usage up --workspace demo --profile local`. Open the printed Grafana port on 127.0.0.1. Run `./scripts/usage check --case query --workspace demo`, then `./scripts/usage down --workspace demo`.
+Run `make smoke` to check readiness. `make down` takes a Flink savepoint and leaves Kafka and Apicurio running. Use `make down-all` to stop all development services and preserve data. Development and experiment workspaces have separate brokers, databases and metrics stores.
 
 ## What the checks prove {span=2}
 | Local check | Evidence |
@@ -57,7 +66,7 @@ For a live dashboard, run `USAGE_GRAFANA=1 ./scripts/usage up --workspace demo -
 | StarRocks 4.1.4 | All 12 layouts matched the reference sums |
 | Flink 2.2.1 | Recovery preserved late increments and excluded aborted transactions |
 | Runner | Direct and Flink fixtures each observed six probes |
-| Regression | The existing order job passed its own smoke test |
+| Spring Boot generator | Live acknowledgements match Kafka partition offsets |
 
 ## Storage boundary {span=1}
 **Local** runs the front end and backend together for correctness checks.
@@ -69,7 +78,7 @@ For a live dashboard, run `USAGE_GRAFANA=1 ./scripts/usage up --workspace demo -
 Dedicated hosts need separate qualification. No hardware comparison has run.
 
 ## After review {span=3}
-Start with raw events versus user-hourly rollups. The example fixes the input seed, rate, meter and query. It reverses the order in the second block. Use a new study ID for each independent run.
+Start with raw events versus user-hourly rollups. The example fixes the input seed, rate, meter mix and query. It reverses the order in the second block. Use a new study ID for each independent run.
 
 ```bash
 spec=benchmarks/starrocks/experiments/user-hourly.yaml
@@ -80,4 +89,4 @@ spec=benchmarks/starrocks/experiments/user-hourly.yaml
 
 Open `.usage-runs/hourly-01/reports/` to compare paired results. Check input hashes, failed attempts, freshness, lag and empty reads before interpreting latency. Use `./scripts/usage repeat hourly-01 --study hourly-02` for a new study. Use `./scripts/usage resume hourly-01 --failed-only` for a failed attempt.
 
-The checkout contains the [setup instructions](../README.md), [field mapping](../contracts/usage/usage-schemas.yaml), [experiment runbook](../benchmarks/starrocks/README.md) and [storage setup](../infra/starrocks/profiles/README.md).
+The checkout contains the [setup instructions](../README.md), [field mapping](../schemas/usage/usage-schemas.yaml), [experiment runbook](../benchmarks/starrocks/README.md) and [storage setup](../infra/starrocks/profiles/README.md).

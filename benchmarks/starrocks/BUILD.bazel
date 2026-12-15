@@ -2,9 +2,10 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 
 py_library(
     name = "core",
+    visibility = ["//infra/dev:__pkg__"],
     srcs = glob(["**/*.py"], exclude = ["usage.py", "**/*_test.py"]),
-    data = glob(["**/*.sql", "**/*.json", "**/*.yaml"]) + ["//contracts/usage:schemas"],
-    deps = ["@pip//pyyaml", "@pip//pymysql", "@pip//kafka_python", "@pip//jsonschema"],
+    data = glob(["**/*.sql", "**/*.json", "**/*.yaml"]) + ["//schemas/usage:schemas"],
+    deps = ["//scripts:study_tools", "@pip//pyyaml", "@pip//pymysql", "@pip//kafka_python", "@pip//jsonschema"],
 )
 
 py_binary(

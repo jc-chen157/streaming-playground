@@ -1,12 +1,67 @@
 # Streaming Playground
 
-A local, observable playground for learning modern streaming systems. The first slice uses Apache Kafka, Apache Flink, Avro, Apicurio Registry, Java, Go, and OpenTelemetry around a small e-commerce order stream.
+A local, observable playground for learning modern streaming systems. The usage benchmark compares direct StarRocks ingestion with a Java 21 Flink job.
+
+**[StarRocks benchmark findings and recommendations](docs/starrocks-usage-findings.md)** — A SaaS usage-based billing example with 10,000 users and a year of history. Compare synchronous rollups, separate daily tables and versioned upserts, with [the full report](reports/starrocks-2026-12-14/output/pdf/starrocks-review.pdf) and [Grafana measurements](reports/starrocks-2026-12-14/grafana-metrics.zip).
+
+## Shared local development
+
+Start Docker Desktop or Docker Engine, install a recent Compose v2 with `!override` support and make Bazelisk available as `bazel` or `bazelisk`. Run from the repository root.
+
+```bash
+make up
+```
+
+Open the [Spring Boot generator](http://127.0.0.1:8090/) and click **Start generation**. The command builds the Java 21 applications, starts one private Compose network, registers the schemas, submits `usage-aggregation-dev` and waits for 14 Routine Load jobs. Services run in the background. Startup generates no events. Both `make demo` and `./scripts/usage ui` use the same stack.
+
+| Service | Default address |
+|---|---|
+| Usage generator | [127.0.0.1:8090](http://127.0.0.1:8090/) |
+| Kafka and Kafka UI | `localhost:9092` · [127.0.0.1:8089](http://127.0.0.1:8089/) |
+| Apicurio | [Registered subjects](http://127.0.0.1:8085/apis/ccompat/v7/subjects) |
+| Flink | [127.0.0.1:8081](http://127.0.0.1:8081/) |
+| StarRocks | SQL on `127.0.0.1:9030` · [FE](http://127.0.0.1:8030/) · [BE](http://127.0.0.1:8040/) |
+| Development Grafana | [Usage dashboard](http://127.0.0.1:3000/d/starrocks-usage/starrocks-usage-experiments?var-workspace=dev) |
+
+Use StarRocks user `root` with a blank password on this loopback-only playground. `make up` ends with the service URLs and client addresses, including port overrides from [the environment settings](.env.example). Run `make urls` to print them again without restarting services.
+
+### Compare the same events
+
+Run `make sql` for the bundled MySQL client. StarRocks consumes `usage.events.v1` into `usage_direct.raw` and all twelve user, organization and company rollups. Flink consumes that same topic and emits one delta per active user, meter and UTC hour at each 10-second processing-time boundary. It checkpoints every five seconds. StarRocks reads committed records from `usage.user-hourly-deltas.v1` into `usage_flink.usage_user_hourly`.
+
+```sql
+SELECT 'direct' AS path, meter_id, SUM(event_count) AS events, SUM(usage_units) AS units
+FROM usage_direct.usage_user_hourly GROUP BY meter_id
+UNION ALL
+SELECT 'flink', meter_id, SUM(event_count), SUM(usage_units)
+FROM usage_flink.usage_user_hourly GROUP BY meter_id
+ORDER BY meter_id, path;
+```
+
+Allow both pipelines to drain after stopping generation. Compare the two rows for each meter. Adding the two paths together would count the same events twice. For diagnostics run `SHOW ROUTINE LOAD FROM usage_direct` or `SHOW ROUTINE LOAD FROM usage_flink`.
+
+### Lifecycle
+
+- `make up` starts the whole stack on first use. When Kafka and Apicurio are healthy, their Compose configurations match and topic setup succeeded, it skips the broker, registry and topic initializer. It reuses live jobs and existing tables.
+- `make down` stops the generator, saves Flink state and stops Flink, StarRocks, Kafka UI and monitoring. Kafka and Apicurio keep running on ports 9092 and 8085 by default. Run `make up` to resume with the latest build.
+- `make down-all` also stops Kafka and Apicurio and removes the development containers. Named volumes preserve Kafka, registry data, StarRocks, checkpoints and Grafana.
+- Use `make smoke` for a read-only readiness check and `make ps` or `make logs` for container diagnostics.
+- `make clear-check` checks readiness without deleting data. Stop generation and any external Kafka writers first.
+- **`make clear` permanently empties the 14 managed StarRocks usage tables** in `usage_direct` and `usage_flink`. It waits for Kafka offsets and Flink totals to catch up, briefly pauses the generator during truncation, and preserves tables, Routine Load jobs, Kafka data and offsets, Flink state, Grafana and experiments. Keep writers idle until it finishes. If interrupted, retry before sending new events because each table clears separately.
+- `make reset` deletes the development volumes, including all usage data and checkpoints. Use it only when intentionally starting over. The launcher refuses to replay into populated tables if their loaders are missing.
+- `make test` runs the Java and Python tests without launching a cluster.
+
+The development project is `streaming-playground-dev`. The commands below use separate Compose projects, brokers, tables and checkpoints. Development services and experiments still compete for host resources. Run `make down-all` before collecting comparative performance results.
 
 ## StarRocks usage benchmark
 
-The [architecture and setup guide](docs/usage-benchmark.html) covers the second workload. Open it locally in a browser. The usage stack runs separately from the order demo. It uses Bazel 8.4.2, Java 21, Python 3.12, Kafka 4.3.1, Apicurio 3.3.0, StarRocks 4.1.4 and optionally Flink 2.2.1.
+[Experiment 01 · Daily usage](benchmarks/starrocks/README.md#experiment-01--daily-usage) compares Flink, a synchronous StarRocks rollup, an asynchronous MV and aggregation at query time. The [settings file](benchmarks/starrocks/experiments/user-daily-strategy.yaml) controls the workload and resource limits. Each run produces a comparison and one offline HTML report per configuration.
 
-Install Bazelisk as `bazel` or `bazelisk` and start Docker with Compose v2 or newer. The usage launcher also accepts an absolute `BAZEL` path or an untracked `bin/bazel` in this checkout. Bazel fetches pinned tools and dependencies on the first build. The ARM64 local checks used Docker Desktop with about 16 GiB assigned. The local all-in-one FE and BE demonstrate correctness only.
+[Experiment 02 · StarRocks only](benchmarks/starrocks_only/README.md) loads synthetic history directly into StarRocks, then runs concurrent reads and writes. Its separate runner compares partition layouts, query rates and update semantics without starting Kafka or Flink.
+
+The [architecture and setup guide](docs/usage-benchmark.html) covers the usage benchmark. Open it locally in a browser. It uses Bazel 8.4.2, Java 21, Python 3.12, Kafka 4.3.1, Apicurio 3.3.0, StarRocks 4.1.4 and optionally Flink 2.2.1.
+
+Install Bazelisk as `bazel` or `bazelisk` and start Docker with Compose v2 or newer. The usage launcher also accepts an absolute `BAZEL` path or an untracked `bin/bazel` in this checkout. Bazel fetches pinned tools and dependencies on the first build. This checkout disables convenience symlinks. Use `bazel info bazel-bin` to locate build outputs. The ARM64 local checks used Docker Desktop with about 16 GiB assigned. The local all-in-one FE and BE demonstrate correctness only.
 
 ```bash
 # Preview only. No containers or benchmark runs.
@@ -21,142 +76,22 @@ Install Bazelisk as `bazel` or `bazelisk` and start Docker with Compose v2 or ne
 ./scripts/usage check --case end-to-end --profile local-flink
 ```
 
-For an interactive session run `USAGE_GRAFANA=1 ./scripts/usage up --workspace demo --profile local`. Open the printed Grafana port on 127.0.0.1 and select **StarRocks usage experiments**. Run `./scripts/usage check --case query --workspace demo` and finish with `./scripts/usage down --workspace demo`. This removes the isolated containers and volumes. Each check creates temporary tables and removes them on completion. Flink recovery requires a completely fresh topic pair.
+### Monitor an experiment in Grafana
+
+Local experiments and checks start Grafana by default. Set `USAGE_GRAFANA=0` to opt out. Run either short fixture to start the shared [usage dashboard](http://127.0.0.1:13030/d/starrocks-usage/starrocks-usage-experiments) and generate traffic.
 
 ```bash
-bazel test //:python_deps_test //contracts/usage/... //producers/usage-generator-java/... \
+./scripts/usage check --case runner --profile local
+./scripts/usage check --case runner --profile local-flink
+```
+
+Open the final printed link for the exact workspace and time range. The runner removes its temporary services and leaves Grafana and Prometheus running. See the [monitoring guide](benchmarks/starrocks/README.md#monitor-in-grafana) for longer experiments, CPU interpretation and shutdown.
+
+For an interactive session run `./scripts/usage up --workspace demo --profile local`. Follow the printed link, run `./scripts/usage check --case query --workspace demo` and finish with `./scripts/usage down --workspace demo`. Each check creates temporary tables and removes them on completion. Flink recovery requires a completely fresh topic pair.
+
+```bash
+bazel test //:python_deps_test //schemas/usage/... //producers/usage-generator-java/... \
   //jobs/flink/usage-aggregation-java/... //benchmarks/starrocks/...
 ```
 
-See [usage contracts](contracts/usage/README.md), [generator](producers/usage-generator-java/README.md), [Flink recovery](jobs/flink/usage-aggregation-java/README.md), [storage qualification](infra/starrocks/profiles/README.md) and the [experiment runbook](benchmarks/starrocks/README.md). The commands below apply to the original order demo.
-
-## Order demo architecture
-
-```text
-HTTP/demo traffic
-      |
-      v
-Go order generator --Avro--> Kafka orders topic
-                                  |
-                                  v
-                         Java Flink analytics
-                           |              |
-                           v              v
-                    analytics topic    DLQ topic
-
-Go + Kafka + Flink --OTLP--> OpenTelemetry Collector --> Grafana OTEL LGTM
-```
-
-The stack is deliberately local-development oriented: Kafka uses one combined KRaft broker/controller, Apicurio uses KafkaSQL storage, and Grafana OTEL LGTM is an all-in-one observability backend.
-
-## Technology versions
-
-Versions live in [`.env.example`](./.env.example) and are pinned rather than using moving tags. Flink 2.2.1 is intentional: Flink 2.3 is newer, but Kafka connector 5.0.0 currently supports Flink 2.1 and 2.2. Java 17 is the supported Flink runtime used inside containers.
-
-Avro is the source-of-truth event format. Checked-in `.avsc` files generate Java records and the Go producer registers the same schema through Apicurio's Confluent-compatible API. Protobuf is reserved for a later cross-language comparison.
-
-## Prerequisites
-
-- Docker Desktop or Docker Engine with Compose v2
-- At least 6 GB of memory available to Docker for the full stack
-- `curl` for the demo and smoke commands
-- Go 1.26+ and Maven 3.9+ only when running tests directly on the host
-
-The published images used here support ARM64 and AMD64. If Docker hangs while reading a credential helper for public images, fix the local Docker credential configuration before retrying.
-
-## Start
-
-```bash
-cp .env.example .env
-make up
-make demo
-make smoke
-```
-
-`make up` builds the Go and Flink images, starts the infrastructure, waits for health checks, and submits the Flink job. `make demo` publishes deterministic sample orders. `make smoke` checks both the analytics and business-rejection paths.
-
-## Local endpoints
-
-| Surface | URL | Purpose |
-| --- | --- | --- |
-| Order generator | http://localhost:8088 | HTTP orders, demo traffic, health |
-| Flink UI | http://localhost:8081 | jobs, checkpoints, backpressure |
-| Apicurio API | http://localhost:8085 | schemas and compatibility |
-| Grafana | http://localhost:3000 | metrics and traces (`admin` / `admin`) |
-| Kafka UI | http://localhost:8089 | topics, records, consumer groups |
-
-Useful commands:
-
-```bash
-make ps
-make logs
-make test
-make down
-```
-
-`make reset` is intentionally separate because it deletes all named playground volumes.
-
-## HTTP examples
-
-Publish one order:
-
-```bash
-curl --fail-with-body -X POST http://localhost:8088/orders \
-  -H 'content-type: application/json' \
-  -d '{
-    "orderId":"018f44d8-a2d3-7d91-8a77-a16c8f35c331",
-    "customerId":"018f44d8-a2d3-7d91-8a77-a16c8f35c332",
-    "occurredAt":"2026-08-02T18:00:00Z",
-    "currency":"CAD",
-    "items":[{
-      "productId":"coffee-001",
-      "category":"beverages",
-      "quantity":2,
-      "unitPriceMinor":1299
-    }]
-  }'
-```
-
-Create ten deterministic demo orders:
-
-```bash
-curl --fail-with-body -X POST 'http://localhost:8088/demo?count=10'
-```
-
-The development-only `/demo/invalid` endpoint publishes a syntactically valid Avro order with an invalid quantity so the Flink DLQ route can be observed.
-
-## Event contracts
-
-| Topic | Key | Avro record | Partitions |
-| --- | --- | --- | --- |
-| `ecommerce.orders.v1` | `orderId` | `OrderCreatedV1` | 3 |
-| `ecommerce.order-analytics.v1` | window/category | `OrderAnalyticsV1` | 3 |
-| `ecommerce.orders.dlq.v1` | original event ID | `OrderRejectedV1` | 1 |
-
-Money is stored in integer minor units. Event timestamps are UTC. W3C trace context is carried in Kafka headers rather than business fields. Registry subjects use `<topic>-value` and backward-transitive compatibility.
-
-Malformed bytes cannot be decoded into an Avro record and therefore fail the source rather than reaching the business DLQ. The DLQ is for successfully decoded events that violate business rules.
-
-## Observability
-
-- The Go producer exports publish counts, failures, latency, and HTTP traces through OTLP.
-- Kafka exports selected broker and JVM metrics through the Prometheus JMX Exporter in OTLP mode.
-- Flink exports runtime and custom job metrics with its matching OpenTelemetry reporter plugin.
-- The Collector provides a single vendor-neutral gateway and forwards signals to the local LGTM backend.
-- Services log structured messages to container stdout. Full container-log collection into Loki is a later slice.
-
-Avoid high-cardinality telemetry: event, order, and customer identifiers are not metric labels.
-
-## Repository layout
-
-```text
-contracts/ecommerce/                 Avro source-of-truth contracts
-producers/order-generator-go/        Go HTTP/demo Kafka producer
-jobs/flink/order-analytics-java/      Java Flink streaming job
-infra/kafka/                          Kafka image, JMX, topic bootstrap
-infra/flink/                          Flink image and runtime configuration
-infra/otel/                           Collector gateway configuration
-infra/grafana/                        provisioned learning dashboard
-scripts/                              bounded end-to-end verification
-```
-
+See [usage schemas](schemas/usage/README.md), [generator](producers/usage-generator-java/README.md), [Flink recovery](jobs/flink/usage-aggregation-java/README.md), [storage qualification](infra/starrocks/profiles/README.md) and the [experiment runbook](benchmarks/starrocks/README.md).

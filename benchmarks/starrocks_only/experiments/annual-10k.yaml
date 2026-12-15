@@ -1,0 +1,7 @@
+# One exploratory block. The other settings come from daily-history.yaml.
+history: {days: 365, users_per_organization: 1000, load_workers: 2}
+population: {active_users_per_organization: 1000}
+live: {observations_per_s: 5000}
+reads: {days: 365, clients: 16, qps: 2, projection: narrow}
+mv_refresh_partitions: 7
+blocks: 1

@@ -1,0 +1,22 @@
+services:
+  starrocks:
+    image: ${SR02_IMAGE:-starrocks/allin1-ubuntu:4.1.4}
+    pull_policy: ${SR02_PULL:-missing}
+    cpus: ${SR02_CPUS:?}
+    mem_limit: ${SR02_GIB:?}g
+    ports:
+      - "127.0.0.1::9030"
+      - "127.0.0.1::8030"
+      - "127.0.0.1::8040"
+    ulimits:
+      nofile: {soft: 65535, hard: 65535}
+    command:
+      - /bin/bash
+      - -ec
+      - |
+        if [ "${SR02_RESTORE:-0}" = 1 ]; then
+          exec ./entrypoint.sh
+        fi
+        sed -i 's/-Xmx[0-9]*m/-Xmx${SR02_FE_MB:?}m/g' starrocks/fe/conf/fe.conf
+        echo 'mem_limit = ${SR02_BE_BYTES:?}' >> starrocks/be/conf/be.conf
+        exec ./entrypoint.sh

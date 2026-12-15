@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ -z "${BAZEL:-}" ]; then
+    BAZEL=$(command -v bazel || command -v bazelisk || printf %s "$PWD/bin/bazel")
+fi
+if ! command -v "$BAZEL" >/dev/null; then
+    echo "Install Bazelisk or set BAZEL to its absolute path." >&2
+    exit 1
+fi
+exec "$BAZEL" run //benchmarks/starrocks_only:usage -- "$@"

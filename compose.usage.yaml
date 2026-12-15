@@ -77,6 +77,7 @@ services:
         restart-strategy.type: fixed-delay
         restart-strategy.fixed-delay.attempts: 6
         restart-strategy.fixed-delay.delay: 3s
+        ${USAGE_FLINK_REPORTER:-}
     volumes: ["checkpoints:/opt/flink/checkpoints"]
     ports: ["127.0.0.1:${USAGE_FLINK_PORT:-18081}:8081"]
     healthcheck:

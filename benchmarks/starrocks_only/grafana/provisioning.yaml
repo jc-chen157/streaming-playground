@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: History
+    orgId: 1
+    folder: StarRocks
+    type: file
+    updateIntervalSeconds: 10
+    editable: false
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/custom

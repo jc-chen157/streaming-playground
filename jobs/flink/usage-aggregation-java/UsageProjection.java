@@ -1,85 +1,150 @@
 package dev.streamingplayground.usage;
 
-import dev.streamingplayground.usage.avro.UsageEventV1;
+import dev.streamingplayground.usage.avro.UsageUserDailyDeltaV1;
 import dev.streamingplayground.usage.avro.UsageUserHourlyDeltaV1;
-import java.io.IOException;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Map;
-import org.apache.flink.api.common.functions.RichMapFunction;
-import org.apache.flink.api.java.tuple.Tuple2;
-import org.apache.flink.api.java.tuple.Tuple5;
-import org.yaml.snakeyaml.Yaml;
 
-/** Keep Avro outside the network shuffle and checkpoint serializers. */
-final class UsageProjection extends RichMapFunction<byte[],
-        Tuple2<Tuple5<Long, Long, Long, String, Long>, long[]>> {
-    private static final int KEYS = 5;
-    private static final int MEASURES = 102;
-    private final int inputId;
-    private final int[] positions;
-    private transient AvroWire<UsageEventV1> wire;
+/** Construct a fresh Avro output at flush time. No Avro object is retained in keyed state. */
+final class UsageProjection {
+    private UsageProjection() {}
 
-    UsageProjection(int inputId) throws IOException {
-        this.inputId = inputId;
-        this.positions = positions();
+    static UsageUserDailyDeltaV1 toDelta(UserDailyUsage row) {
+        // ContractTest checks field names, order and types across the two writer schemas.
+        var columns = toDelta(row.columns());
+        var daily = new UsageUserDailyDeltaV1();
+        for (var field : daily.getSchema().getFields()) {
+            daily.put(field.pos(), columns.get(field.pos()));
+        }
+        return daily;
     }
 
-    @SuppressWarnings("unchecked")
-    private static int[] positions() throws IOException {
-        try (var input = UsageProjection.class.getResourceAsStream("/usage-schemas.yaml")) {
-            Map<String, Object> root = new Yaml().load(input);
-            var mappings = (Map<String, Map<String, String>>) root.get("measures");
-            var indices = new int[MEASURES];
-            var fields = UsageUserHourlyDeltaV1.getClassSchema().getFields();
-            for (int i = 2; i < indices.length; i++) {
-                String name = fields.get(KEYS + i).name();
-                String source = mappings.get("flag_counts").getOrDefault(name, mappings.get("counters").get(name));
-                if (source == null || UsageEventV1.getClassSchema().getField(source) == null) {
-                    throw new IllegalArgumentException("missing usage mapping for " + name);
-                }
-                indices[i] = UsageEventV1.getClassSchema().getField(source).pos();
-            }
-            return indices;
-        }
-    }
-
-    @Override
-    public Tuple2<Tuple5<Long, Long, Long, String, Long>, long[]> map(byte[] bytes) throws IOException {
-        if (wire == null) {
-            wire = new AvroWire<>(inputId, UsageEventV1.class);
-        }
-        UsageEventV1 event = wire.decode(bytes);
-        if (event.getSchemaVersion() != 1 || event.getCompanyId() <= 0 || event.getOrganizationId() <= 0 ||
-                event.getUserId() <= 0 || event.getUsageUnits() < 0 ||
-                !event.getMeterId().toString().matches("[A-Za-z0-9_.-]{1,64}")) {
-            throw new IllegalArgumentException("invalid usage event " + event.getEventId());
-        }
-        var key = Tuple5.of(event.getCompanyId(), event.getOrganizationId(), event.getUserId(),
-                event.getMeterId().toString(), event.getOccurredAt().truncatedTo(ChronoUnit.HOURS).toEpochMilli());
-        long[] delta = new long[MEASURES];
-        delta[0] = 1;
-        delta[1] = event.getUsageUnits();
-        for (int i = 2; i < delta.length; i++) {
-            Object value = event.get(positions[i]);
-            delta[i] = value instanceof Boolean flag ? (flag ? 1L : 0L) : (Long) value;
-            if (delta[i] < 0) {
-                throw new IllegalArgumentException("negative counter in " + event.getEventId());
-            }
-        }
-        return Tuple2.of(key, delta);
-    }
-
-    static UsageUserHourlyDeltaV1 output(Tuple5<Long, Long, Long, String, Long> key, long[] values) {
+    static UsageUserHourlyDeltaV1 toDelta(UserHourlyUsage row) {
         var delta = new UsageUserHourlyDeltaV1();
-        delta.put(0, key.f0);
-        delta.put(1, key.f1);
-        delta.put(2, key.f2);
-        delta.put(3, key.f3);
-        delta.put(4, Instant.ofEpochMilli(key.f4));
-        for (int i = 0; i < MEASURES; i++) {
-            delta.put(KEYS + i, values[i]);
-        }
+        delta.setCompanyId(row.companyId());
+        delta.setOrganizationId(row.organizationId());
+        delta.setUserId(row.userId());
+        delta.setMeterId(row.meterId());
+        delta.setBucketStart(row.bucketStart());
+        delta.setUserCreatedAt(row.userCreatedAt());
+        delta.setSignupRegion(row.signupRegion());
+        delta.setSignupChannel(row.signupChannel());
+        delta.setEventCount(row.eventCount());
+        delta.setUsageUnits(row.usageUnits());
+
+        // API requests flag counts
+        delta.setApiReadEvents(row.apiReadEvents());
+        delta.setApiWriteEvents(row.apiWriteEvents());
+        delta.setApiListEvents(row.apiListEvents());
+        delta.setApiDeleteEvents(row.apiDeleteEvents());
+        delta.setApiCachedEvents(row.apiCachedEvents());
+        delta.setApiRetriedEvents(row.apiRetriedEvents());
+        delta.setApiBatchEvents(row.apiBatchEvents());
+        delta.setApiPaginatedEvents(row.apiPaginatedEvents());
+        delta.setApiFilteredEvents(row.apiFilteredEvents());
+        delta.setApiSortedEvents(row.apiSortedEvents());
+        delta.setApiCompressedEvents(row.apiCompressedEvents());
+        delta.setApiPremiumEvents(row.apiPremiumEvents());
+        delta.setApiOverageEvents(row.apiOverageEvents());
+        delta.setApiSignedEvents(row.apiSignedEvents());
+        delta.setApiIdempotentEvents(row.apiIdempotentEvents());
+        delta.setApiAsyncEvents(row.apiAsyncEvents());
+        delta.setApiExpandedEvents(row.apiExpandedEvents());
+
+        // Storage flag counts
+        delta.setStorageStandardEvents(row.storageStandardEvents());
+        delta.setStorageInfrequentEvents(row.storageInfrequentEvents());
+        delta.setStorageArchiveEvents(row.storageArchiveEvents());
+        delta.setStorageReplicatedEvents(row.storageReplicatedEvents());
+        delta.setStorageEncryptedEvents(row.storageEncryptedEvents());
+        delta.setStorageVersionedEvents(row.storageVersionedEvents());
+        delta.setStorageSnapshotEvents(row.storageSnapshotEvents());
+        delta.setStorageCompressedEvents(row.storageCompressedEvents());
+        delta.setStorageSharedEvents(row.storageSharedEvents());
+        delta.setStorageRetentionLockEvents(row.storageRetentionLockEvents());
+        delta.setStorageTemporaryEvents(row.storageTemporaryEvents());
+        delta.setStorageMultipartEvents(row.storageMultipartEvents());
+        delta.setStoragePrivateEvents(row.storagePrivateEvents());
+        delta.setStorageTaggedEvents(row.storageTaggedEvents());
+        delta.setStorageOverageEvents(row.storageOverageEvents());
+        delta.setStorageCustomerKeyEvents(row.storageCustomerKeyEvents());
+        delta.setStorageBackupEvents(row.storageBackupEvents());
+
+        // Outbound transfer flag counts
+        delta.setTransferPublicEvents(row.transferPublicEvents());
+        delta.setTransferPrivateEvents(row.transferPrivateEvents());
+        delta.setTransferCrossRegionEvents(row.transferCrossRegionEvents());
+        delta.setTransferCachedEvents(row.transferCachedEvents());
+        delta.setTransferCompressedEvents(row.transferCompressedEvents());
+        delta.setTransferEncryptedEvents(row.transferEncryptedEvents());
+        delta.setTransferRangeEvents(row.transferRangeEvents());
+        delta.setTransferResumedEvents(row.transferResumedEvents());
+        delta.setTransferRetriedEvents(row.transferRetriedEvents());
+        delta.setTransferStreamingEvents(row.transferStreamingEvents());
+        delta.setTransferDownloadEvents(row.transferDownloadEvents());
+        delta.setTransferExportEvents(row.transferExportEvents());
+        delta.setTransferSignedEvents(row.transferSignedEvents());
+        delta.setTransferOverageEvents(row.transferOverageEvents());
+        delta.setTransferAcceleratedEvents(row.transferAcceleratedEvents());
+        delta.setTransferChunkedEvents(row.transferChunkedEvents());
+
+        // API requests counters
+        delta.setApiReadRequests(row.apiReadRequests());
+        delta.setApiWriteRequests(row.apiWriteRequests());
+        delta.setApiListRequests(row.apiListRequests());
+        delta.setApiDeleteRequests(row.apiDeleteRequests());
+        delta.setApiRequestBytes(row.apiRequestBytes());
+        delta.setApiResponseBytes(row.apiResponseBytes());
+        delta.setApiProcessingMillis(row.apiProcessingMillis());
+        delta.setApiCachedRequests(row.apiCachedRequests());
+        delta.setApiRetries(row.apiRetries());
+        delta.setApiItemsRead(row.apiItemsRead());
+        delta.setApiItemsWritten(row.apiItemsWritten());
+        delta.setApiItemsDeleted(row.apiItemsDeleted());
+        delta.setApiIncludedRequests(row.apiIncludedRequests());
+        delta.setApiOverageRequests(row.apiOverageRequests());
+        delta.setApiBatchRequests(row.apiBatchRequests());
+        delta.setApiPremiumRequests(row.apiPremiumRequests());
+        delta.setApiResponseErrors(row.apiResponseErrors());
+
+        // Storage counters
+        delta.setStorageStandardByteSeconds(row.storageStandardByteSeconds());
+        delta.setStorageInfrequentByteSeconds(row.storageInfrequentByteSeconds());
+        delta.setStorageArchiveByteSeconds(row.storageArchiveByteSeconds());
+        delta.setStorageIncludedByteSeconds(row.storageIncludedByteSeconds());
+        delta.setStorageOverageByteSeconds(row.storageOverageByteSeconds());
+        delta.setStorageReplicatedByteSeconds(row.storageReplicatedByteSeconds());
+        delta.setStorageEncryptedByteSeconds(row.storageEncryptedByteSeconds());
+        delta.setStorageVersionedByteSeconds(row.storageVersionedByteSeconds());
+        delta.setStorageSnapshotByteSeconds(row.storageSnapshotByteSeconds());
+        delta.setStorageCompressedByteSeconds(row.storageCompressedByteSeconds());
+        delta.setStorageSharedByteSeconds(row.storageSharedByteSeconds());
+        delta.setStorageLockedByteSeconds(row.storageLockedByteSeconds());
+        delta.setStorageTemporaryByteSeconds(row.storageTemporaryByteSeconds());
+        delta.setStorageMultipartByteSeconds(row.storageMultipartByteSeconds());
+        delta.setStorageBackupByteSeconds(row.storageBackupByteSeconds());
+        delta.setStorageObjectSeconds(row.storageObjectSeconds());
+        delta.setStorageReplicaByteSeconds(row.storageReplicaByteSeconds());
+
+        // Outbound transfer counters
+        delta.setTransferPublicBytes(row.transferPublicBytes());
+        delta.setTransferPrivateBytes(row.transferPrivateBytes());
+        delta.setTransferCrossRegionBytes(row.transferCrossRegionBytes());
+        delta.setTransferCachedBytes(row.transferCachedBytes());
+        delta.setTransferOriginBytes(row.transferOriginBytes());
+        delta.setTransferIncludedBytes(row.transferIncludedBytes());
+        delta.setTransferOverageBytes(row.transferOverageBytes());
+        delta.setTransferDownloadBytes(row.transferDownloadBytes());
+        delta.setTransferStreamingBytes(row.transferStreamingBytes());
+        delta.setTransferExportBytes(row.transferExportBytes());
+        delta.setTransferResumedBytes(row.transferResumedBytes());
+        delta.setTransferRetryBytes(row.transferRetryBytes());
+        delta.setTransferEncryptedBytes(row.transferEncryptedBytes());
+        delta.setTransferCompressedBytes(row.transferCompressedBytes());
+        delta.setTransferDurationMillis(row.transferDurationMillis());
+        delta.setTransferSegments(row.transferSegments());
+
+        delta.setMaxUsageUnits(row.maxUsageUnits());
+        delta.setMaxRoundTripMs(row.maxRoundTripMs());
+        delta.setMaxQueueDepth(row.maxQueueDepth());
         return delta;
     }
 }

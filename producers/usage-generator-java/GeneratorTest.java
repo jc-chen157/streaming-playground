@@ -28,13 +28,90 @@ class GeneratorTest {
             var two = scenario.eventAt(i);
             assertEquals(one, two);
             assertEquals(scenario.partition(one), scenario.partition(two));
-            assertTrue(one.getBytesScanned() > Integer.MAX_VALUE);
+            assertTrue(one.getApiResponseBytes() > Integer.MAX_VALUE);
             assertEquals(one, codec.decode(codec.encode(two)));
         }
         assertEquals("probe_9", scenario.eventAt(9).getMeterId());
         var wrong = new AvroWire<>(722, UsageEventV1.class);
         assertThrows(IOException.class, () -> codec.decode(wrong.encode(scenario.eventAt(0))));
         assertThrows(IOException.class, () -> codec.decode(new byte[0]));
+    }
+
+    @Test
+    void mixedRunsNeverCombineProductTypesAndUnitsReconcile() throws Exception {
+        var meters = new java.util.HashSet<String>();
+        for (double density : new double[]{0, 0.3, 1}) {
+            var scenario = Scenario.read(json.readTree("""
+                    {"count":250,"feature_density":%s,
+                     "meters":["api_requests","storage_byte_seconds","egress_bytes"]}
+                    """.formatted(density)));
+            for (int i = 0; i < scenario.count(); i++) {
+                var event = scenario.eventAt(i);
+                String meter = event.getMeterId().toString();
+                meters.add(meter);
+                long units = event.getUsageUnits();
+                assertTrue(units > 0);
+                assertEquals(event, scenario.eventAt(i));
+                for (var field : event.getSchema().getFields().subList(12, 162)) {
+                    String group = field.name().startsWith("storage") ? "storage_byte_seconds"
+                            : field.name().startsWith("transfer") ? "egress_bytes" : "api_requests";
+                    if (!meter.equals(group)) {
+                        assertEquals(field.defaultVal(), event.get(field.pos()), field.name());
+                    }
+                }
+                switch (meter) {
+                    case "api_requests" -> {
+                        assertEquals(units, event.getApiReadRequests() + event.getApiWriteRequests()
+                                + event.getApiListRequests() + event.getApiDeleteRequests());
+                        assertEquals(units, event.getApiIncludedRequests() + event.getApiOverageRequests());
+                        assertEquals(units, event.getApiBatchSize());
+                    }
+                    case "storage_byte_seconds" -> {
+                        assertEquals(0, event.getOccurredAt().toEpochMilli() % 60000);
+                        assertEquals(units, (long) event.getStorageObjectBytes() * event.getStorageSampleSeconds());
+                        assertEquals(units, event.getStorageStandardByteSeconds()
+                                + event.getStorageInfrequentByteSeconds() + event.getStorageArchiveByteSeconds());
+                        assertEquals(units, event.getStorageIncludedByteSeconds() + event.getStorageOverageByteSeconds());
+                    }
+                    case "egress_bytes" -> {
+                        assertEquals(units, event.getTransferPublicBytes() + event.getTransferPrivateBytes());
+                        assertEquals(units, event.getTransferOriginBytes() + event.getTransferCachedBytes());
+                        assertEquals(units, event.getTransferIncludedBytes() + event.getTransferOverageBytes());
+                        assertEquals(units, event.getTransferDownloadBytes()
+                                + event.getTransferStreamingBytes() + event.getTransferExportBytes());
+                    }
+                    default -> fail(meter);
+                }
+            }
+        }
+        assertEquals(java.util.Set.copyOf(UsageMeter.IDS), meters);
+        assertThrows(IllegalArgumentException.class, () -> Scenario.read(json.readTree("""
+                {"count":1,"meters":["mystery_units"]}
+                """)));
+    }
+
+    @Test
+    void signupProfileDependsOnlyOnTheScopedUser() throws Exception {
+        var first = Scenario.read(json.readTree("""
+                {"count":1,"feature_density":0}
+                """)).eventAt(0);
+        var other = Scenario.read(json.readTree("""
+                {"count":10,"seed":88,"history_days":365,"companies":1,"organizations_per_company":1,
+                 "users_per_organization":1,"meters":["egress_bytes"],"feature_density":1}
+                """)).eventAt(9);
+        assertNotEquals(first.getMeterId(), other.getMeterId());
+        assertNotEquals(first.getOccurredAt(), other.getOccurredAt());
+        assertTrue(first.getUserCreatedAt().isBefore(first.getOccurredAt()));
+        assertNotEquals("unknown", first.getSignupRegion().toString());
+        assertNotEquals("unknown", first.getSignupChannel().toString());
+        assertEquals(first.getUserCreatedAt(), other.getUserCreatedAt());
+        assertEquals(first.getSignupRegion(), other.getSignupRegion());
+        assertEquals(first.getSignupChannel(), other.getSignupChannel());
+
+        var fixture = Scenario.read(json.readTree("{\"count\":10,\"fixture\":\"direct\"}"));
+        assertNotEquals(first.getUserCreatedAt(), fixture.eventAt(6).getUserCreatedAt());
+        assertNotEquals(first.getUserCreatedAt(), fixture.eventAt(7).getUserCreatedAt());
+        assertNotEquals(first.getUserCreatedAt(), fixture.eventAt(8).getUserCreatedAt());
     }
 
     @Test
@@ -48,7 +125,7 @@ class GeneratorTest {
                 """));
         assertNotEquals(generated.eventAt(0).getEventId(), generated.eventAt(1).getEventId());
         assertEquals(generated.epoch(), generated.eventAt(3).getOccurredAt());
-        assertEquals(0L, generated.eventAt(3).getRecordsReceived());
+        assertFalse(generated.eventAt(3).getApiCached());
         assertThrows(IllegalArgumentException.class,
                 () -> Scenario.read(json.readTree("{\"count\":1,\"feature_density\":1.1}")));
     }

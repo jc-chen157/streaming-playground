@@ -1,0 +1,21 @@
+experiment: daily-history
+profile: starrocks-only
+strategies: [query_time, explicit_daily, sync_rollup, async_mv]
+starrocks: {cpus: 4, memory_gib: 8, buckets: 4, replicas: 1}
+history:
+  seed: 902
+  end_utc: "2026-01-31T00:00:00Z"
+  days: 30
+  users_per_organization: 100
+  observations_per_hour: 2
+  feature_density: 0.2
+  load_workers: 2
+population: {companies: 2, organizations_per_company: 5, active_users_per_organization: 100}
+live: {seed: 366, observations_per_s: 1000, batch_s: 10, probe_s: 1}
+reads: {days: 30, clients: 8, qps: 100, projection: narrow}
+timing: {warmup_s: 60, ingest_s: 120, mixed_s: 180, replay_s: 180, drain_timeout_s: 180}
+refresh_s: 30
+mv_refresh_partitions: 0
+sample_s: 5
+grafana: true
+blocks: 4

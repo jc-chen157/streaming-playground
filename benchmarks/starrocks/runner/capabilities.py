@@ -38,13 +38,21 @@ def required(definition):
 
 def proofs(definition):
     out = {}
+    daily = definition.get("factor") == "daily_strategy"
     for profile in required(definition):
         path = results() / ".qualifications" / f"{profile}.json"
         if not path.is_file():
-            case = "flink-recovery" if profile == "local-flink" else "storage"
+            case = "daily" if daily else "flink-recovery" if profile == "local-flink" else "storage"
             raise ValueError(f"missing qualification: ./scripts/usage check --case {case} --profile {profile}")
         doc = read(path)
         _validate(profile, doc["evidence"])
-        check_source(doc["source"], source())
+        if daily and not doc["evidence"].get("dual_output", {}).get("ok"):
+            raise ValueError("Daily recovery required: ./scripts/usage check --case daily --profile local-flink")
+        try:
+            check_source(doc["source"], source())
+        except ValueError as error:
+            if daily:
+                raise ValueError("Requalify changed source: ./scripts/usage check --case daily --profile local-flink") from error
+            raise
         out[profile] = doc
     return out

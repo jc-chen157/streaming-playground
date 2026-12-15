@@ -1,9 +1,10 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_library")
-load("//contracts/usage:test.bzl", "usage_test")
+load("//schemas/usage:test.bzl", "usage_test")
+load(":runtime.bzl", "java_runtime_directory")
 
 DEPS = [
-    "//contracts/usage:records",
-    "//contracts/usage/transport:wire",
+    "//schemas/usage:records",
+    "//schemas/usage/transport:wire",
     "@maven//:com_fasterxml_jackson_core_jackson_databind",
     "@maven//:org_apache_avro_avro",
     "@maven//:org_apache_kafka_kafka_clients",
@@ -11,14 +12,15 @@ DEPS = [
 
 java_library(
     name = "simulator",
-    srcs = ["Scenario.java", "UsageGenerator.java", "Evidence.java"],
+    srcs = ["Scenario.java", "UsageMeter.java", "UsageGenerator.java", "Evidence.java"],
     deps = DEPS,
 )
 
 java_binary(
     name = "generator",
-    main_class = "dev.streamingplayground.usage.UsageGenerator",
-    runtime_deps = [":simulator"],
+    srcs = ["ArchiveCommand.java"],
+    main_class = "dev.streamingplayground.usage.ArchiveCommand",
+    deps = [":simulator"] + DEPS,
 )
 
 usage_test(
@@ -26,4 +28,45 @@ usage_test(
     srcs = ["GeneratorTest.java"],
     test_class = "dev.streamingplayground.usage.GeneratorTest",
     deps = DEPS + [":simulator"],
+)
+
+WEB_DEPS = [
+    "@maven//:org_springframework_boot_spring_boot",
+    "@maven//:org_springframework_boot_spring_boot_autoconfigure",
+    "@maven//:org_springframework_boot_spring_boot_starter_webmvc",
+    "@maven//:org_springframework_kafka_spring_kafka",
+    "@maven//:org_springframework_spring_context",
+    "@maven//:org_springframework_spring_web",
+]
+
+java_library(
+    name = "web",
+    srcs = [
+        "GenerationRequest.java",
+        "GenerationService.java",
+        "GeneratorApplication.java",
+        "GeneratorController.java",
+        "UsageEventSerializer.java",
+    ],
+    resources = glob(["static/*"]),
+    resource_strip_prefix = "producers/usage-generator-java",
+    deps = [":simulator"] + DEPS + WEB_DEPS,
+)
+
+java_binary(
+    name = "server",
+    main_class = "dev.streamingplayground.usage.GeneratorApplication",
+    runtime_deps = [":web"],
+)
+
+usage_test(
+    name = "generation_service_test",
+    srcs = ["GenerationServiceTest.java"],
+    test_class = "dev.streamingplayground.usage.GenerationServiceTest",
+    deps = [":simulator", ":web"] + DEPS + WEB_DEPS,
+)
+
+java_runtime_directory(
+    name = "server_libs",
+    lib = ":web",
 )

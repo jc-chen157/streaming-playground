@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import json
 from pathlib import Path
 import shutil
+import sys
 import threading
 import time
 
@@ -37,7 +38,7 @@ class Clock:
 
 
 def _send(state, directory, config, binary):
-    spec = dict(config["input"], count=config["events"])
+    spec = dict(config["input"], count=config["events"], sample_s=config["timing"]["sample_s"])
     if spec["mode"] != "live":
         spec["rate_eps"] = 0
     archive = Path(config["inputs_dir"]) / "frozen"
@@ -115,6 +116,17 @@ def _drain(state, conn, name, config, manifest, job, result):
         raise TimeoutError("visibility deadline exceeded")
 
 
+def _marker(directory, phase, stamp=None):
+    with (directory / "phases.jsonl").open("a") as stream:
+        print(json.dumps({"phase": phase, "time_ns": stamp or time.time_ns()}), file=stream)
+
+
+def _read_start(clock, directory, stamp, phase):
+    _marker(directory, "warmup", stamp)
+    _marker(directory, phase, stamp + clock.timing["warmup_s"] * 10**9)
+    return clock.start(stamp)
+
+
 def _exercise(state, conn, name, config, directory, binary, job, result):
     clock = Clock(config["timing"])
     stop = threading.Event()
@@ -125,16 +137,20 @@ def _exercise(state, conn, name, config, directory, binary, job, result):
         try:
             if live:
                 probes = pool.submit(measurement.visible_probes, state, name, config, directory, stop, clock)
+            if not live:
+                _marker(directory, "load")
             sending = pool.submit(_send, state, directory, config, binary)
             if live:
-                start = clock.start(_live_start(directory, sending))
+                start = _read_start(clock, directory, _live_start(directory, sending), "measure")
                 measurement.read_clients(state, config, name, directory, start)
             manifest = sending.result()
             result["producer"] = manifest
             result["business_digest"] = manifest["business_sha256"]
+            _marker(directory, "drain")
             _drain(state, conn, name, config, manifest, job, result)
             if not live:
-                measurement.read_clients(state, config, name, directory, clock.start(time.time_ns()))
+                start = _read_start(clock, directory, time.time_ns(), "read")
+                measurement.read_clients(state, config, name, directory, start)
         finally:
             stop.set()
         monitor.result()
@@ -145,11 +161,16 @@ def _exercise(state, conn, name, config, directory, binary, job, result):
                     shutil.copyfileobj(source, output)
     if live and manifest["elapsed_ns"] / 1e9 > 1.05 * config["events"] / config["input"]["rate_eps"]:
         raise RuntimeError("producer missed offered rate by over 5 percent")
+    _marker(directory, "verify")
     _profile(conn, name, config, directory)
     result["verification"] = truth.verify(conn, name, config["layout"], producer.events(directory))
+    _marker(directory, "end")
 
 
 def run_trial(config, directory):
+    if "daily_strategy" in config:
+        from benchmarks.starrocks.daily_runtime import run
+        return run(config, directory)
     delta = config["path"] == "flink"
     profile = "local-flink" if delta else config["environment"]
     if delta and config["environment"] != "local":
@@ -180,8 +201,14 @@ def run_trial(config, directory):
                                                delta=delta, batch_s=config["batch_s"]))
         for key, text in sql.items():
             (directory / "definitions" / (key + ".sql")).write_text(text)
+        start_ms = int(time.time()) * 1000
         try:
             _exercise(state, conn, name, config, directory, binary, job, result)
         finally:
+            if state.get("dashboard"):
+                # Cover the last subsecond probe when Grafana aligns its query step.
+                end_ms = (int(time.time()) + 1) * 1000
+                result["dashboard"] = f"{state['dashboard']}&from={start_ms}&to={end_ms}"
+                print(f"{config['layout']} ({config['path']}) → {result['dashboard']}", file=sys.stderr)
             write(directory / "profiles/environment.json", result)
     return result

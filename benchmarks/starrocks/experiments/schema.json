@@ -45,7 +45,7 @@
         "companies":{"$ref":"#/$defs/positive"},
         "organizations_per_company":{"$ref":"#/$defs/positive"},
         "users_per_organization":{"$ref":"#/$defs/positive"},
-        "meters":{"type":"array","items":{"type":"string","not":{"pattern":"^probe_"},"pattern":"^[A-Za-z0-9_.-]{1,64}$"},"minItems":1,"uniqueItems":true},
+        "meters":{"type":"array","items":{"type":"string","enum":["api_requests","storage_byte_seconds","egress_bytes"]},"minItems":1,"uniqueItems":true},
         "partitions":{"$ref":"#/$defs/positive"},
         "distribution":{"enum":["uniform","hot"]},
         "feature_density":{"type":"number","minimum":0,"maximum":1},

@@ -1,0 +1,18 @@
+services:
+  observability:
+    image: grafana/otel-lgtm:0.27.1
+    environment:
+      GF_USERS_DEFAULT_THEME: light
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/custom/history.json
+    ports: ["127.0.0.1:${SR02_GRAFANA_PORT:-13031}:3000"]
+    volumes:
+      - data:/data
+      - ./grafana/dashboard.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/history.json:ro
+      - ./grafana/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/custom.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:3000/api/health >/dev/null"]
+      interval: 4s
+      timeout: 5s
+      retries: 40
+volumes:
+  data:

@@ -4,7 +4,10 @@ keys:
   user: [company_id, organization_id, user_id, meter_id]
   organization: [company_id, organization_id, meter_id]
   company: [company_id, meter_id]
-narrow: [usage_units, used_gpu_events, records_received, bytes_scanned, compute_millis, delivery_retries]
+narrow:
+  api_requests: [usage_units, api_cached_events, api_items_read, api_response_bytes, api_included_requests, api_overage_requests]
+  storage_byte_seconds: [usage_units, storage_object_seconds, storage_standard_byte_seconds, storage_infrequent_byte_seconds, storage_archive_byte_seconds, storage_overage_byte_seconds]
+  egress_bytes: [usage_units, transfer_public_bytes, transfer_private_bytes, transfer_cached_bytes, transfer_origin_bytes, transfer_overage_bytes]
 queries:
   user_hourly_24h: {entity: user, grain: hourly, hours: 24}
   user_10m_1h: {entity: user, grain: 10m, hours: 1}

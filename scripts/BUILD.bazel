@@ -1,0 +1,13 @@
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+
+py_library(
+    name = "study_tools",
+    srcs = ["usage_progress.py", "usage_grafana.py"],
+    visibility = ["//benchmarks/starrocks:__pkg__"],
+)
+
+py_test(
+    name = "study_tools_test",
+    srcs = ["study_tools_test.py"],
+    deps = [":study_tools"],
+)

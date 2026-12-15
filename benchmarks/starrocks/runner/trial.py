@@ -22,6 +22,15 @@ def reserve(name, text, definition, parent=None):
             shutil.copyfile(parent / "inputs.sha256", study / "inputs.sha256")
     else:
         (study / "inputs").mkdir()
+    if definition["factor"] == "daily_strategy" and not parent:
+        from benchmarks.starrocks import build
+        from benchmarks.starrocks.experiments.user_daily_strategy import trace
+        binary = build.artifact("jobs/flink/usage-aggregation-java", "job_deploy.jar")
+        shutil.copyfile(binary, study / "inputs/job.jar")
+        with (study / "inputs/trace.jsonl").open("x") as output:
+            for row in trace(definition["configs"]["query_time"]):
+                print(json.dumps(row, sort_keys=True), file=output)
+        (study / "inputs.sha256").write_text(evidence.checksums(study / "inputs"))
     (study / "attempts").mkdir()
     (study / "reports").mkdir()
     info = evidence.source(study / "source.tar.gz")
@@ -31,6 +40,8 @@ def reserve(name, text, definition, parent=None):
             file: sha(study / file) for file in ("spec.yaml", "source.tar.gz")
         },
     }
+    if definition["factor"] == "daily_strategy":
+        enriched["artifacts"]["inputs.sha256"] = sha(study / "inputs.sha256")
     write(study / "resolved.json", enriched)
     (study / "resolved.sha256").write_text(sha(study / "resolved.json") + "\n")
     return study
@@ -72,7 +83,7 @@ def _check(folder, result):
     for q in records(folder / "queries.jsonl"):
         if q.get("error") or q.get("timeout"):
             raise ValueError("query failed or timed out")
-        if q["phase"] == "measure":
+        if q["phase"] == "measure" and not q.get("missed"):
             if type(q["elapsed_ns"]) is not int or q["elapsed_ns"] < 0:
                 raise ValueError("invalid elapsed_ns")
             measured += 1
@@ -111,6 +122,9 @@ def run_cell(study, definition, cell, runtime):
         write(directory / "verification.json", result["verification"])
         manifest["runtime"] = {key: value for key, value in result.items() if key != "verification"}
         _check(directory, result)
+        if "daily_strategy" in config:
+            from benchmarks.starrocks.recording import validate
+            validate(directory, config)
         verify_inputs(study)
         if not (study / "inputs.sha256").exists():
             (study / "inputs.sha256").write_text(evidence.checksums(study / "inputs"))

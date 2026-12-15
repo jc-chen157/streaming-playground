@@ -12,3 +12,6 @@ topic kafkasql-journal 1
   --entity-type topics --entity-name kafkasql-journal --add-config retention.ms=-1,retention.bytes=-1
 topic usage.events.v1 "$PARTITIONS"
 topic usage.user-hourly-deltas.v1 "$PARTITIONS"
+if [ -n "${DAILY_TOPIC:-}" ]; then
+  topic "$DAILY_TOPIC" "$PARTITIONS"
+fi

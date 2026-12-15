@@ -9,7 +9,7 @@ class RunnerTest(unittest.TestCase):
     def setUp(self):
         self.conn = MagicMock()
         self.cur = self.conn.cursor.return_value.__enter__.return_value
-        self.params = dict(company_id=1, organization_id=2, user_id=3, meter_id="calls",
+        self.params = dict(company_id=1, organization_id=2, user_id=3, meter_id="api_requests",
                            start_ms=0, end_ms=86400000)
         self.args = (self.conn, "test_db", "raw", "user_hourly_24h", "narrow", self.params)
         self.cur.description = [(c,) for c in columns("user_hourly_24h", "narrow")]

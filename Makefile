@@ -1,40 +1,57 @@
 SHELL := /bin/sh
+BAZEL ?= $(or $(shell command -v bazel || command -v bazelisk),./bin/bazel)
+COMPOSE := docker compose -p streaming-playground-dev -f compose.yaml --profile local --profile flink --profile tools
+DEV := $(BAZEL) run //infra/dev:dev --
 
-.PHONY: config build up down reset demo smoke test test-go test-java logs ps
+.PHONY: config build up down down-all clear clear-check reset demo smoke test test-java test-python logs ps sql urls
 
 config:
-	docker compose config --quiet
+	$(COMPOSE) config --quiet
 
 build: config
-	docker compose build
+	$(BAZEL) build //producers/usage-generator-java:server_libs //jobs/flink/usage-aggregation-java:job_deploy.jar
+	$(DEV) stage "$$($(BAZEL) info bazel-bin)"
 
-up: config
-	docker compose --profile tools up -d --build --wait
+up: build
+	$(DEV) up
 
 down:
-	docker compose --profile tools down
+	$(DEV) down
+
+down-all:
+	$(DEV) down-all
+
+clear:
+	$(DEV) clear
+
+clear-check:
+	$(DEV) clear --dry-run
 
 reset:
-	@printf 'This removes all playground Kafka, Flink, registry, and telemetry volumes.\n'
-	docker compose --profile tools down --volumes --remove-orphans
+	@printf 'Removing only the shared development stack and its data volumes.\n'
+	$(COMPOSE) down --volumes --remove-orphans
 
-demo:
-	curl --fail-with-body -X POST 'http://localhost:$${ORDER_GENERATOR_PORT:-8088}/demo?count=10'
+demo: up
+
+sql:
+	$(COMPOSE) exec starrocks mysql -h127.0.0.1 -P9030 -uroot usage_direct
 
 smoke:
-	./scripts/smoke.sh
+	$(DEV) status
 
-test: test-go test-java
+urls:
+	@$(DEV) urls
 
-test-go:
-	cd producers/order-generator-go && go test -race ./...
+test: test-java test-python
 
 test-java:
-	mvn -f jobs/flink/order-analytics-java/pom.xml verify
+	$(BAZEL) test //schemas/usage/... //producers/usage-generator-java/... //jobs/flink/usage-aggregation-java/...
+
+test-python:
+	$(BAZEL) test //:python_deps_test //benchmarks/starrocks/... //infra/dev:dev_test
 
 logs:
-	docker compose logs --tail=200 -f kafka schema-registry jobmanager taskmanager job-submitter order-generator otel-collector
+	$(COMPOSE) logs --tail=100 -f
 
 ps:
-	docker compose --profile tools ps
-
+	$(COMPOSE) ps
